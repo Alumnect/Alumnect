@@ -18,6 +18,9 @@ import {
   Image as ImageIcon,
   Layers,
   MessageSquare,
+  Calendar,
+  ArrowRight,
+  FileCheck,
 } from 'lucide-react'
 import { EmptyState, Pagination, Skeleton, SelectDropdown, toast, DialogFrame, FadeSwitch } from '@/components/ui'
 import { useAdminTickets, useAcceptAdminTicket, useAdminDisputeContext } from '../hooks/useAdmin'
@@ -117,6 +120,23 @@ export function AdminMentoringTicketsPage() {
       })
     } catch {
       return dateStr
+    }
+  }
+
+  const formatLogDate = (dateStr?: string | null) => {
+    if (!dateStr) return '—'
+    const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr).trim())
+    if (isoDateMatch) {
+      return `${isoDateMatch[3]}/${isoDateMatch[2]}/${isoDateMatch[1]}`
+    }
+    try {
+      return new Date(dateStr).toLocaleDateString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    } catch {
+      return String(dateStr)
     }
   }
 
@@ -840,6 +860,224 @@ export function AdminMentoringTicketsPage() {
                           </p>
                         </div>
                       </div>
+
+                      {isLoadingContext && !disputeContext ? (
+                        <div className="space-y-3">
+                          <Skeleton className="h-28 w-full rounded-2xl bg-surface" />
+                          <Skeleton className="h-28 w-full rounded-2xl bg-surface" />
+                        </div>
+                      ) : (
+                        <>
+                          {/* 1. Thỏa thuận Deal gốc & Quỹ Escrow */}
+                          <div className="p-5 rounded-2xl border border-border bg-surface space-y-3 shadow-2xs">
+                            <div className="flex items-center justify-between border-b border-border pb-2.5">
+                              <h4 className="text-xs font-bold text-primary-solid flex items-center gap-1.5">
+                                <Layers size={14} />
+                                Thỏa thuận Deal ban đầu & Quỹ ký quỹ
+                              </h4>
+                              <span className="text-xs text-text-subtle tabular-nums">
+                                Deal ID: #{disputeContext?.dealId || selectedTicket.taskId}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                              <div className="p-3 bg-surface-2 rounded-xl border border-border">
+                                <span className="text-text-subtle block mb-0.5">Giá thỏa thuận Deal:</span>
+                                <span className="font-bold text-sm text-text tabular-nums">
+                                  {formatVND(disputeContext?.dealPrice ?? selectedTicket.totalAmount)}
+                                </span>
+                              </div>
+
+                              <div className="p-3 bg-success-soft rounded-xl border border-success-border">
+                                <span className="text-success font-medium block mb-0.5">Quỹ Escrow đang giữ:</span>
+                                <span className="font-bold text-sm text-success tabular-nums">
+                                  {formatVND(disputeContext?.totalEscrowAmount ?? selectedTicket.totalAmount)}
+                                </span>
+                              </div>
+
+                              <div className="p-3 bg-surface-2 rounded-xl border border-border">
+                                <span className="text-text-subtle block mb-0.5">Thời điểm chốt Deal:</span>
+                                <span className="font-semibold text-text tabular-nums">
+                                  {formatDate(disputeContext?.dealConfirmedAt || disputeContext?.startedAt)}
+                                </span>
+                              </div>
+                            </div>
+
+                            {disputeContext?.taskScope && (
+                              <div className="text-xs">
+                                <span className="text-text-subtle font-bold block mb-1">Phạm vi công việc đã chốt (Task Scope):</span>
+                                <p className="p-3 bg-surface-2 rounded-xl border border-border text-text-muted whitespace-pre-wrap leading-relaxed">
+                                  {disputeContext.taskScope}
+                                </p>
+                              </div>
+                            )}
+
+                            {disputeContext?.expectedResult && (
+                              <div className="text-xs">
+                                <span className="text-text-subtle font-bold block mb-1">Kết quả kỳ vọng đầu ra (Expected Deliverable):</span>
+                                <p className="p-3 bg-warning-soft rounded-xl border border-warning-border text-text whitespace-pre-wrap leading-relaxed">
+                                  {disputeContext.expectedResult}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 2. Timeline & Lịch sử Gia hạn Deadline (UC109) */}
+                          <div className="p-5 rounded-2xl border border-border bg-surface space-y-3 shadow-2xs">
+                            <div className="flex items-center justify-between border-b border-border pb-2.5">
+                              <h4 className="text-xs font-bold text-info flex items-center gap-1.5">
+                                <Calendar size={14} />
+                                Timeline & Hạn chót nhiệm vụ
+                              </h4>
+                              {disputeContext?.isOverdue && (
+                                <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-danger-soft text-danger border border-danger-border">
+                                  ĐÃ QUÁ HẠN DEADLINE
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                              <div className="p-3 bg-surface-2 rounded-xl border border-border">
+                                <span className="text-text-subtle block mb-0.5">Ngày kích hoạt:</span>
+                                <span className="font-semibold text-text tabular-nums">
+                                  {formatDate(disputeContext?.startedAt)}
+                                </span>
+                              </div>
+
+                              <div className="p-3 bg-surface-2 rounded-xl border border-border">
+                                <span className="text-text-subtle block mb-0.5">Hạn chót ban đầu:</span>
+                                <span className="font-semibold text-text tabular-nums">
+                                  {formatDate(disputeContext?.originalDeadline)}
+                                </span>
+                              </div>
+
+                              <div className="p-3 bg-info-soft rounded-xl border border-info-border">
+                                <span className="text-info font-medium block mb-0.5">Hạn chót hiện tại:</span>
+                                <span className="font-bold text-info tabular-nums">
+                                  {formatDate(disputeContext?.currentDeadline)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="pt-1">
+                              <span className="text-xs font-bold text-text-muted block mb-2">
+                                Lịch sử các lần gia hạn deadline ({disputeContext?.extensionHistory?.length || 0}):
+                              </span>
+                              {disputeContext?.extensionHistory && disputeContext.extensionHistory.length > 0 ? (
+                                <div className="space-y-2">
+                                  {disputeContext.extensionHistory.map((ext) => (
+                                    <div
+                                      key={ext.id}
+                                      className="p-3 bg-surface-2 rounded-xl border border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                    >
+                                      <div>
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-bold text-text">{ext.createdByName}</span>
+                                          {ext.createdByRole && (
+                                            <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-surface-3 text-text-muted">
+                                              {ext.createdByRole}
+                                            </span>
+                                          )}
+                                          <span className="text-text-subtle tabular-nums">• {formatDate(ext.createdAt)}</span>
+                                        </div>
+                                        {ext.reason && <p className="text-text-muted mt-1">Lý do: {ext.reason}</p>}
+                                        <div className="flex items-center gap-1.5 text-text-subtle mt-1 font-mono text-xs tabular-nums">
+                                          <span>{formatDate(ext.currentDeadline)}</span>
+                                          <ArrowRight size={11} className="text-text-subtle" />
+                                          <span className="text-info font-bold">{formatDate(ext.proposedDeadline)}</span>
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <span className={`px-2 py-0.5 rounded-md text-xs font-bold border ${
+                                          ext.status === 'CONFIRMED'
+                                            ? 'bg-success-soft text-success border-success-border'
+                                            : ext.status === 'REJECTED'
+                                            ? 'bg-danger-soft text-danger border-danger-border'
+                                            : 'bg-warning-soft text-warning border-warning-border'
+                                        }`}>
+                                          {ext.status === 'CONFIRMED' ? 'Đã chấp nhận' : ext.status === 'REJECTED' ? 'Bị từ chối' : 'Chờ phản hồi'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-text-subtle italic p-3 rounded-xl bg-surface-2 border border-border">
+                                  Task này chưa từng yêu cầu gia hạn deadline.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 3. Nhật ký công việc đã được nghiệm thu (Confirmed Work Logs) */}
+                          <div className="p-5 rounded-2xl border border-border bg-surface space-y-3 shadow-2xs">
+                            <div className="flex items-center justify-between border-b border-border pb-2.5 gap-2 flex-wrap">
+                              <h4 className="text-xs font-bold text-success flex items-center gap-1.5">
+                                <FileCheck size={14} />
+                                Nhật ký công việc đã được Học viên nghiệm thu ({disputeContext?.totalConfirmedLogs ?? disputeContext?.confirmedWorkLogs?.length ?? 0})
+                              </h4>
+                              <span className="text-xs text-text-subtle">
+                                Căn cứ đánh giá mức độ hoàn thành
+                              </span>
+                            </div>
+
+                            {disputeContext?.confirmedWorkLogs && disputeContext.confirmedWorkLogs.length > 0 ? (
+                              <div className="space-y-2.5">
+                                {disputeContext.confirmedWorkLogs.map((wl) => (
+                                  <div
+                                    key={wl.id}
+                                    className="p-3.5 bg-success-soft rounded-xl border border-success-border text-xs space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-bold text-text tabular-nums">
+                                        Ngày làm: {wl.logDate ? formatLogDate(wl.logDate) : formatDate(wl.createdAt)}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-surface border border-success-border text-success">
+                                        Đã nghiệm thu
+                                      </span>
+                                    </div>
+                                    <p className="text-text font-medium">{wl.description}</p>
+                                    {wl.workCompleted && (
+                                      <p className="text-text-muted">
+                                        <strong className="text-text">Hoàn thành:</strong> {wl.workCompleted}
+                                      </p>
+                                    )}
+                                    {wl.result && (
+                                      <p className="text-success">
+                                        <strong>Kết quả:</strong> {wl.result}
+                                      </p>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-text-subtle italic p-3 rounded-xl bg-surface-2 border border-border">
+                                Chưa có Work Log nào được Học viên nghiệm thu (CONFIRMED).
+                              </p>
+                            )}
+                          </div>
+
+                          {/* 4. Lần submit deliverable nghiệm thu cuối cùng (nếu có) */}
+                          {disputeContext?.latestCompletionSubmission && (
+                            <div className="p-5 rounded-2xl border border-border bg-surface space-y-2.5 shadow-2xs">
+                              <h4 className="text-xs font-bold text-primary-solid flex items-center gap-1.5">
+                                <CheckCircle2 size={14} />
+                                Bàn giao kết quả hoàn thành từ Cố vấn (Submit Completion)
+                              </h4>
+                              <div className="p-3.5 bg-primary-soft rounded-xl border border-primary-soft-border text-xs space-y-2">
+                                <p className="text-text">
+                                  <strong>Tóm tắt:</strong> {disputeContext.latestCompletionSubmission.finalSummary}
+                                </p>
+                                {disputeContext.latestCompletionSubmission.deliverables && (
+                                  <p className="text-text-muted">
+                                    <strong className="text-text">Sản phẩm bàn giao:</strong> {disputeContext.latestCompletionSubmission.deliverables}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   )}
 
