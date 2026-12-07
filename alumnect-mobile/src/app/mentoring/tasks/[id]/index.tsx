@@ -326,9 +326,9 @@ export default function TaskDetailScreen() {
           </View>
 
           <StatRow style={{ marginTop: 14 }}>
-            <StatBox value={`${o.confirmedWorkLogs}/${o.totalWorkLogs}`} label="Nhật ký duyệt" />
-            <StatBox value={o.daysRemaining} label="Ngày còn lại" color={o.isOverdue ? '#DC2626' : undefined} />
-            <StatBox value={formatVnd(o.agreedPrice)} label="Ngân sách" color={viridian} />
+            <StatBox value={`${o.confirmedWorkLogs}/${o.totalWorkLogs}`} label="Nhật ký duyệt" flex={0.95} />
+            <StatBox value={o.daysRemaining} label="Ngày còn lại" color={o.isOverdue ? '#DC2626' : undefined} flex={0.9} />
+            <StatBox value={formatVnd(o.agreedPrice)} label="Ngân sách" color={viridian} flex={1.35} />
           </StatRow>
         </View>
 
