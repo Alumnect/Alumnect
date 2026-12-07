@@ -204,7 +204,7 @@ export function MentoringTaskResolutionBanner({
   if (isCompletionPending) {
     const canReview = Boolean(canConfirmCompletion && onOpenReviewCompletion)
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="completion"
         tone="mint"
         icon={<FileCheck />}
@@ -227,7 +227,7 @@ export function MentoringTaskResolutionBanner({
   if (activeExtension?.status === 'PENDING') {
     const ext = activeExtension
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="extension"
         tone="navy"
         icon={<CalendarClock />}
@@ -316,7 +316,7 @@ export function MentoringTaskResolutionBanner({
     const scopeChanged = Boolean(amd.newScope && amd.newScope !== amd.previousScope)
     const deadlineChanged = Boolean(amd.newDeadline && amd.newDeadline !== amd.previousDeadline)
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="amendment"
         tone="gold"
         icon={<FileEdit />}
@@ -341,7 +341,7 @@ export function MentoringTaskResolutionBanner({
     const prop = activeSettlementProposal
     const needsRefundAccount = Boolean(prop.refundAccountRequired)
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="settlement"
         tone="coral"
         icon={<Scale />}
@@ -392,7 +392,7 @@ export function MentoringTaskResolutionBanner({
   // 5. Thỏa thuận hòa giải đã chốt (Hệ thống tự động quyết toán & chi tiền)
   if (activeSettlementProposal?.status === 'ACCEPTED' && !activeTicket) {
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="settlement-ready"
         tone="mint"
         icon={<CheckCircle2 />}
@@ -408,7 +408,7 @@ export function MentoringTaskResolutionBanner({
     )
   } else if (canSubmitSettlementTicket && !activeTicket) {
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="settlement-ready"
         tone="coral"
         icon={<Scale />}
@@ -431,7 +431,7 @@ export function MentoringTaskResolutionBanner({
     const statusLabel =
       activeTicket.status === 'OPEN' ? t('mentoring.waitingReception') : activeTicket.status === 'IN_REVIEW' ? t('mentoring.inReview') : t('mentoring.resolved')
     items.push(
-      <MentoringActionCard
+      <MentoringActionCard stacked
         key="ticket"
         tone={isDispute ? 'coral' : 'navy'}
         icon={isDispute ? <AlertTriangle /> : <FileCheck />}

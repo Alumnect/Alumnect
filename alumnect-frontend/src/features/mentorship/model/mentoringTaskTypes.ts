@@ -884,3 +884,32 @@ export interface CreateTicketMessagePayload {
   proposedStudentRefund?: number | null
   deadline?: string | null
 }
+
+/**
+ * Tài liệu của Task trong Mentoring Workspace (file đã upload hoặc link ngoài). Không có thao tác xóa.
+ */
+export type MentoringTaskDocumentType = 'FILE' | 'LINK'
+
+export interface MentoringTaskDocument {
+  id: number
+  taskId: number
+  docType: MentoringTaskDocumentType
+  title: string
+  fileUrl: string
+  fileName?: string | null
+  fileSize?: number | null
+  fileType?: string | null
+  uploaderId: number
+  uploaderName: string
+  uploaderAvatar?: string | null
+  createdAt: string
+}
+
+export interface CreateTaskDocumentPayload {
+  docType: MentoringTaskDocumentType
+  title: string
+  fileUrl: string
+  fileName?: string
+  fileSize?: number
+  fileType?: string
+}

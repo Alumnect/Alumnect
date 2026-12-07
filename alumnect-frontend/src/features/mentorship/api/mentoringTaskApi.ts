@@ -2,6 +2,7 @@ import axios from 'axios'
 import http from '@/lib/http'
 import type { ApiResponse } from '@/features/auth/api/authApi'
 import type { PageResponse } from '../model/mentoringDealTypes'
+import type { MentoringAttachmentResponseData } from '../model/mentoringRequestTypes'
 import type {
   ConfirmWorkLogPayload,
   CreateTaskPaymentRequest,
@@ -36,6 +37,8 @@ import type {
   MentoringTaskReport,
   MentoringTicketMessage,
   CreateTicketMessagePayload,
+  MentoringTaskDocument,
+  CreateTaskDocumentPayload,
 } from '../model/mentoringTaskTypes'
 
 export interface PresignedUrlData {
@@ -235,6 +238,61 @@ export const mentoringTaskApi = {
       fileSize: file.size,
       mediaType,
     }
+  },
+
+  /**
+   * Danh sách tài liệu của Task (mới nhất trước) trong Mentoring Workspace.
+   */
+  getTaskDocuments: async (taskId: number): Promise<MentoringTaskDocument[]> => {
+    const res = await http.get<any, ApiResponse<MentoringTaskDocument[]>>(
+      `/mentoring/tasks/${taskId}/documents`
+    )
+    return res.data ?? []
+  },
+
+  /**
+   * Tài liệu ban đầu: tệp đính kèm của Request gốc, cả Học viên và Mentor của Task đều đọc được.
+   */
+  getTaskRequestAttachments: async (taskId: number): Promise<MentoringAttachmentResponseData[]> => {
+    const res = await http.get<any, ApiResponse<MentoringAttachmentResponseData[]>>(
+      `/mentoring/tasks/${taskId}/request-attachments`
+    )
+    return res.data ?? []
+  },
+
+  /**
+   * Thêm tài liệu (file đã upload hoặc link) vào Task. Không hỗ trợ xóa.
+   */
+  createTaskDocument: async (
+    taskId: number,
+    payload: CreateTaskDocumentPayload
+  ): Promise<MentoringTaskDocument> => {
+    const res = await http.post<any, ApiResponse<MentoringTaskDocument>>(
+      `/mentoring/tasks/${taskId}/documents`,
+      payload
+    )
+    return res.data
+  },
+
+  /**
+   * Upload tệp tài liệu Task qua Presigned URL (không giới hạn dung lượng phía FE), có callback tiến trình 0-100.
+   */
+  uploadTaskDocumentFile: async (
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<{ fileUrl: string; fileName: string; fileSize: number; fileType?: string }> => {
+    const contentType = file.type || 'application/octet-stream'
+    const presignedRes = await http.get<any, ApiResponse<PresignedUrlData>>('/files/presigned-url', {
+      params: { fileName: file.name, contentType, folder: 'mentoring_task_documents' },
+    })
+    const { uploadUrl, publicUrl } = presignedRes.data
+    await axios.put(uploadUrl, file, {
+      headers: { 'Content-Type': contentType },
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.round((e.loaded * 100) / e.total))
+      },
+    })
+    return { fileUrl: publicUrl, fileName: file.name, fileSize: file.size, fileType: file.type || undefined }
   },
 
   /**
