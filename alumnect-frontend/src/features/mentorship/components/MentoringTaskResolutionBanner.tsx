@@ -7,6 +7,8 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   FileCheck,
   FileEdit,
@@ -138,6 +140,7 @@ export function MentoringTaskResolutionBanner({
     return role ?? ''
   }
   const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
   const [note, setNote] = useState('')
 
   const respondExtension = useRespondDeadlineExtension(taskId)
@@ -498,9 +501,31 @@ export function MentoringTaskResolutionBanner({
   const allowsNote = Boolean(dialog && (dialog.action !== 'CANCEL' || dialog.kind === 'AMENDMENT'))
 
   return (
-    <section className="space-y-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
-      <p className="text-xs font-bold text-text-subtle">{t('mentoring.actionRequiredBadge')}</p>
-      {items}
+    <section
+      className={
+        collapsed
+          ? 'border-b border-border bg-surface px-4 py-2 sm:px-6'
+          : 'space-y-2 border-b border-border bg-surface px-4 py-3 sm:px-6'
+      }
+    >
+      <button
+        type="button"
+        onClick={() => setCollapsed((v) => !v)}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? t('mentoring.expandBanner') : t('mentoring.collapseBanner')}
+        className="flex w-full items-center justify-between gap-2 text-left transition hover:opacity-80"
+      >
+        <span className="flex items-center gap-2 text-xs font-bold text-text-subtle">
+          {t('mentoring.actionRequiredBadge')}
+          <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-danger/10 px-1.5 text-[10px] font-bold tabular-nums text-danger">
+            {items.length}
+          </span>
+        </span>
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-border bg-surface-2 text-text-muted transition hover:bg-surface-3 hover:text-text">
+          {collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+        </span>
+      </button>
+      {!collapsed && items}
 
       <Modal
         isOpen={Boolean(dialog)}

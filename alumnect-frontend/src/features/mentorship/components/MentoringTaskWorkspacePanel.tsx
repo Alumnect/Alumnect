@@ -8,11 +8,14 @@ import {
   FileText,
   GitBranch,
   HardDrive,
+  History,
   Link2,
   Loader2,
   PenTool,
   Plus,
   Scale,
+  ShieldAlert,
+  SlidersHorizontal,
   Upload,
   AlertTriangle,
   Info,
@@ -30,6 +33,13 @@ import { MentoringWorkLogList } from './MentoringWorkLogList'
 import { MentoringWorkLogModal } from './MentoringWorkLogModal'
 import { mentoringTaskApi } from '../api/mentoringTaskApi'
 import { useCreateTaskDocument, useTaskDocuments, useTaskMeetSessions, useTaskRequestAttachments } from '../hooks/useMentoringTasks'
+import {
+  useTaskAmendments,
+  useTaskDeadlineExtensions,
+  useTaskSettlementProposals,
+} from '../hooks/useMentoringTaskResolutions'
+import { useTaskCompletionHistory } from '../hooks/useMentoringTaskCompletion'
+import { useTaskTickets } from '../hooks/useMentoringTickets'
 import { MENTORING_TASK_TYPE_LABELS, MENTORING_WORKING_MODE_LABELS, formatVnd } from '../model/mentoringFlowLabels'
 import { MentoringTaskBadge } from './MentoringTaskBadge'
 import { MentoringMeetTab, MentoringMeetUpcoming } from './MentoringMeetTab'
@@ -374,7 +384,7 @@ export function MentoringTaskWorkspacePanel({
           />
         )}
         {activeTab === 'docs' && <DocumentsTab taskId={taskId} canWrite={canWriteDocs} />}
-        {activeTab === 'requests' && <RequestsTab history={requestHistory} />}
+        {activeTab === 'requests' && <RequestsTab taskId={taskId} history={requestHistory} />}
         {activeTab === 'meetings' && (
           <MentoringMeetTab
             taskId={taskId}
@@ -909,31 +919,388 @@ function DocumentItem({ doc }: { doc: MentoringTaskDocument }) {
   )
 }
 
-/* ---------------------------------- Tab Yêu cầu ---------------------------------- */
+/* ---------------------------------- Tab Thỏa thuận ---------------------------------- */
 
-function RequestsTab({ history }: { history?: ReactNode }) {
+type AgreementEventKind = 'extension' | 'amendment' | 'completion' | 'settlement' | 'ticket'
+
+interface AgreementLifecycleRecord {
+  id: string
+  kind: AgreementEventKind
+  status: string
+  title: string
+  subtitle?: string
+  summary?: string | null
+  note?: string | null
+  metaChips: string[]
+  actorName?: string | null
+  createdAt?: string | null
+  responderName?: string | null
+  respondedAt?: string | null
+}
+
+function getAgreementStatusBadgeClass(status: string): string {
+  switch (status) {
+    case 'CONFIRMED':
+    case 'ACCEPTED':
+    case 'APPLIED':
+    case 'RESOLVED':
+      return 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+    case 'PENDING':
+    case 'AWAITING_TOPUP':
+    case 'OPEN':
+    case 'IN_REVIEW':
+      return 'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300'
+    case 'REJECTED':
+    case 'CANCELLED':
+      return 'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+    default:
+      return 'border border-border bg-surface-3 text-text-muted'
+  }
+}
+
+function getAgreementKindMeta(kind: AgreementEventKind): { icon: ReactNode; badgeClass: string } {
+  switch (kind) {
+    case 'extension':
+      return {
+        icon: <CalendarClock className="h-3.5 w-3.5" />,
+        badgeClass: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-800/60',
+      }
+    case 'amendment':
+      return {
+        icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+        badgeClass: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200/80 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-800/60',
+      }
+    case 'completion':
+      return {
+        icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+        badgeClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60',
+      }
+    case 'settlement':
+      return {
+        icon: <Scale className="h-3.5 w-3.5" />,
+        badgeClass: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800/60',
+      }
+    case 'ticket':
+      return {
+        icon: <ShieldAlert className="h-3.5 w-3.5" />,
+        badgeClass: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:ring-rose-800/60',
+      }
+  }
+}
+
+const DISPUTE_REASON_KEYS: Record<string, string> = {
+  SUBSTANDARD_DELIVERABLE: 'mentoring.reasonSubstandard',
+  MISSED_DEADLINE: 'mentoring.reasonMissedDeadline',
+  UNRESPONSIVE: 'mentoring.reasonUnresponsive',
+  UNREASONABLE_DEMAND: 'mentoring.reasonUnreasonableDemand',
+  DISAGREE_SETTLEMENT: 'mentoring.reasonDisagreeSettlement',
+  STUDENT_UNRESPONSIVE: 'mentoring.reasonStudentUnresponsive',
+  OUT_OF_SCOPE_DEMAND: 'mentoring.reasonOutOfScopeDemand',
+  UNPAID_ADDITIONAL_FEE: 'mentoring.reasonUnpaidAdditionalFee',
+  STUDENT_MISCONDUCT: 'mentoring.reasonStudentMisconduct',
+  OTHER: 'mentoring.reasonOther',
+}
+
+function RequestsTab({ taskId, history }: { taskId: number; history?: ReactNode }) {
   const { t } = useTranslation()
+  const [kindFilter, setKindFilter] = useState<'all' | AgreementEventKind>('all')
 
-  if (!history) {
+  const { data: extensions = [], isLoading: loadingExt } = useTaskDeadlineExtensions(taskId)
+  const { data: amendments = [], isLoading: loadingAmend } = useTaskAmendments(taskId)
+  const { data: settlements = [], isLoading: loadingSettle } = useTaskSettlementProposals(taskId)
+  const { data: completions = [], isLoading: loadingComp } = useTaskCompletionHistory(taskId)
+  const { data: tickets = [], isLoading: loadingTickets } = useTaskTickets(taskId)
+
+  const isLoadingLifecycle = loadingExt || loadingAmend || loadingSettle || loadingComp || loadingTickets
+
+  const lifecycleRecords = useMemo<AgreementLifecycleRecord[]>(() => {
+    const items: AgreementLifecycleRecord[] = []
+
+    for (const ext of extensions) {
+      items.push({
+        id: `ext-${ext.id}`,
+        kind: 'extension',
+        status: ext.status,
+        title: t('mentoring.workspaceReqExtension'),
+        subtitle: t('mentoring.workspaceExtensionRange', {
+          from: fmtDate(ext.currentDeadline),
+          to: fmtDate(ext.proposedDeadline),
+        }),
+        summary: ext.reason,
+        note: ext.responseNote,
+        metaChips: [],
+        actorName: ext.createdByName,
+        createdAt: ext.createdAt,
+        responderName: ext.respondedByName,
+        respondedAt: ext.respondedAt,
+      })
+    }
+
+    for (const amend of amendments) {
+      const chips: string[] = []
+      if (amend.additionalAmount > 0) {
+        chips.push(t('mentoring.workspaceAdditionalAmount', { amount: formatVnd(amend.additionalAmount) }))
+      }
+      if (amend.newDeadline) {
+        chips.push(t('mentoring.workspaceNewDeadline', { date: fmtDate(amend.newDeadline) }))
+      }
+      items.push({
+        id: `amend-${amend.id}`,
+        kind: 'amendment',
+        status: amend.status,
+        title: t('mentoring.workspaceReqAmendment'),
+        subtitle: t('mentoring.workspaceAmendmentVersion', { version: amend.version }),
+        summary: amend.reason,
+        note: amend.newScope && amend.newScope !== amend.previousScope ? amend.newScope : null,
+        metaChips: chips,
+        actorName: amend.createdByName,
+        createdAt: amend.createdAt,
+        responderName: amend.respondedByName,
+        respondedAt: amend.respondedAt,
+      })
+    }
+
+    for (const comp of completions) {
+      items.push({
+        id: `comp-${comp.id}`,
+        kind: 'completion',
+        status: comp.status,
+        title: t('mentoring.workspaceReqCompletion'),
+        subtitle: comp.deliverables ? `${t('mentoring.workspaceCompletionDeliverables')}: ${comp.deliverables}` : undefined,
+        summary: comp.finalSummary,
+        note: comp.feedbackNote,
+        metaChips: [],
+        actorName: comp.submittedBy?.fullName,
+        createdAt: comp.createdAt,
+        responderName: comp.respondedBy?.fullName,
+        respondedAt: comp.respondedAt,
+      })
+    }
+
+    for (const prop of settlements) {
+      items.push({
+        id: `settle-${prop.id}`,
+        kind: 'settlement',
+        status: prop.status,
+        title: t('mentoring.workspaceReqSettlement'),
+        summary: prop.reason,
+        metaChips: [
+          t('mentoring.workspaceMentorAmount', { amount: formatVnd(prop.mentorAmount) }),
+          t('mentoring.workspaceStudentRefund', { amount: formatVnd(prop.studentRefund) }),
+        ],
+        actorName: prop.createdByName,
+        createdAt: prop.createdAt,
+        responderName: prop.respondedByName,
+        respondedAt: prop.respondedAt,
+      })
+    }
+
+    for (const tk of tickets) {
+      const chips: string[] = []
+      if (tk.ticketCode) chips.push(tk.ticketCode)
+      if (tk.mentorAmount != null && tk.mentorAmount > 0) {
+        chips.push(t('mentoring.workspaceMentorAmount', { amount: formatVnd(tk.mentorAmount) }))
+      }
+      if (tk.studentRefund != null && tk.studentRefund > 0) {
+        chips.push(t('mentoring.workspaceStudentRefund', { amount: formatVnd(tk.studentRefund) }))
+      }
+      const localizedReason = tk.disputeReason
+        ? DISPUTE_REASON_KEYS[tk.disputeReason]
+          ? t(DISPUTE_REASON_KEYS[tk.disputeReason])
+          : tk.disputeReason
+        : undefined
+      items.push({
+        id: `ticket-${tk.id}`,
+        kind: 'ticket',
+        status: tk.status,
+        title: tk.title || `${t('mentoring.workspaceReqTicket')} ${tk.ticketCode || ''}`.trim(),
+        subtitle: localizedReason,
+        summary: tk.description || null,
+        note: tk.resolutionNote,
+        metaChips: chips,
+        actorName: tk.createdByName || tk.createdBy?.fullName,
+        createdAt: tk.createdAt,
+        responderName: tk.handledByName || tk.handledBy?.fullName,
+        respondedAt: tk.resolvedAt,
+      })
+    }
+
+    return items.sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime())
+  }, [extensions, amendments, completions, settlements, tickets, t])
+
+  const availableKinds = useMemo(() => {
+    const present = new Set<AgreementEventKind>(lifecycleRecords.map((r) => r.kind))
+    return (['extension', 'amendment', 'completion', 'settlement', 'ticket'] as AgreementEventKind[]).filter((k) =>
+      present.has(k),
+    )
+  }, [lifecycleRecords])
+
+  const filteredRecords = useMemo(
+    () => (kindFilter === 'all' ? lifecycleRecords : lifecycleRecords.filter((r) => r.kind === kindFilter)),
+    [lifecycleRecords, kindFilter],
+  )
+
+  const filterLabel = (kind: 'all' | AgreementEventKind) => {
+    switch (kind) {
+      case 'all':
+        return t('mentoring.workspaceLifecycleFilterAll')
+      case 'extension':
+        return t('mentoring.workspaceLifecycleFilterExtension')
+      case 'amendment':
+        return t('mentoring.workspaceLifecycleFilterAmendment')
+      case 'completion':
+        return t('mentoring.workspaceLifecycleFilterCompletion')
+      case 'settlement':
+        return t('mentoring.workspaceLifecycleFilterSettlement')
+      case 'ticket':
+        return t('mentoring.workspaceLifecycleFilterTicket')
+    }
+  }
+
+  if (!history && !isLoadingLifecycle && lifecycleRecords.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200/80 bg-white/60 px-6 py-10 text-center dark:border-white/10 dark:bg-white/[0.02]">
         <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-2 text-text-subtle">
           <Scale className="h-5 w-5" />
         </div>
         <p className="text-sm font-semibold text-text">{t('mentoring.workspaceNoRequests')}</p>
-        <p className="mt-1 max-w-sm text-xs text-text-subtle">
-          Lịch sử thỏa thuận (Deal Ticket) và các yêu cầu điều chỉnh của nhiệm vụ sẽ hiển thị tại đây.
-        </p>
+        <p className="mt-1 max-w-sm text-xs text-text-subtle">{t('mentoring.workspaceAgreementEmptyDesc')}</p>
       </div>
     )
   }
 
   return (
-    <OverviewCard title={t('mentoring.workspaceHistoryTitle')} icon={<FileText className="h-4 w-4 text-primary-solid" />}>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2 [&>*]:min-w-0">
-        {history}
-      </div>
-    </OverviewCard>
+    <div className="space-y-4">
+      <OverviewCard
+        title={t('mentoring.workspaceLifecycleHistoryTitle')}
+        icon={<History className="h-4 w-4 text-primary-solid" />}
+        action={
+          availableKinds.length >= 2 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {(['all', ...availableKinds] as const).map((k) => {
+                const active = kindFilter === k
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setKindFilter(k)}
+                    className={cn(
+                      'rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition',
+                      active
+                        ? 'bg-primary-solid text-on-primary shadow-xs'
+                        : 'border border-slate-200/80 bg-white/80 text-text-muted hover:text-text dark:border-white/10 dark:bg-white/5',
+                    )}
+                  >
+                    {filterLabel(k)}
+                  </button>
+                )
+              })}
+            </div>
+          ) : lifecycleRecords.length > 0 ? (
+            <span className="rounded-full border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-muted dark:border-white/10 dark:bg-white/5">
+              {lifecycleRecords.length}
+            </span>
+          ) : undefined
+        }
+      >
+        {isLoadingLifecycle ? (
+          <div className="space-y-2.5">
+            <div className="h-20 animate-pulse rounded-xl bg-surface-2" />
+            <div className="h-20 animate-pulse rounded-xl bg-surface-2" />
+          </div>
+        ) : filteredRecords.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200/80 bg-slate-50/60 px-4 py-5 text-center text-xs text-text-subtle dark:border-white/10 dark:bg-white/[0.02]">
+            {t('mentoring.workspaceLifecycleHistoryEmpty')}
+          </p>
+        ) : (
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
+            {filteredRecords.map((item) => {
+              const kindMeta = getAgreementKindMeta(item.kind)
+              return (
+                <li
+                  key={item.id}
+                  className="min-w-0 rounded-xl border border-slate-200/75 bg-slate-50/55 p-3.5 transition hover:border-slate-300/90 dark:border-white/10 dark:bg-white/[0.025]"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
+                          kindMeta.badgeClass,
+                        )}
+                      >
+                        {kindMeta.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-text">{item.title}</p>
+                        {item.subtitle && (
+                          <p className="line-clamp-1 text-[11px] font-medium text-text-muted">{item.subtitle}</p>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        'shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                        getAgreementStatusBadgeClass(item.status),
+                      )}
+                    >
+                      {t(`mentoring.workspaceStatus_${item.status}`, item.status)}
+                    </span>
+                  </div>
+
+                  {item.metaChips.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {item.metaChips.map((chip, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-lg border border-slate-200/80 bg-white/90 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-text-muted dark:border-white/10 dark:bg-white/5"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {item.summary && (
+                    <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-xs leading-relaxed text-text">
+                      {item.summary}
+                    </p>
+                  )}
+
+                  {item.note && (
+                    <p className="mt-2 rounded-lg border border-slate-200/70 bg-white/75 px-2.5 py-1.5 text-[11px] text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
+                      {item.note}
+                    </p>
+                  )}
+
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-200/60 pt-2 text-[11px] text-text-subtle dark:border-white/[0.07]">
+                    <span className="truncate">
+                      {item.actorName ? t('mentoring.workspaceFrom', { name: item.actorName }) : ''}
+                      {item.actorName && item.createdAt ? ' · ' : ''}
+                      <span className="tabular-nums">{fmtTime(item.createdAt)}</span>
+                    </span>
+                    {item.responderName && (
+                      <span className="truncate">
+                        {t('mentoring.workspaceRespondedBy', { name: item.responderName })}
+                        {item.respondedAt ? ` · ${fmtTime(item.respondedAt)}` : ''}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </OverviewCard>
+
+      {history && (
+        <OverviewCard title={t('mentoring.workspaceHistoryTitle')} icon={<FileText className="h-4 w-4 text-primary-solid" />}>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+            {history}
+          </div>
+        </OverviewCard>
+      )}
+    </div>
   )
 }
 

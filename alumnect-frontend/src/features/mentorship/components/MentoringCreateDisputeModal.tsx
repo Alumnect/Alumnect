@@ -4,7 +4,6 @@ import {
   X,
   AlertCircle,
   Loader2,
-  ShieldAlert,
   Send,
   Trash2,
   ImagePlus,
@@ -397,17 +396,6 @@ export function MentoringCreateDisputeModal({
                 />
               </label>
               <p className="text-xs text-text-subtle">{t('mentoring.uploadEvidenceHint')}</p>
-            </div>
-
-            {/* Warning Alert */}
-            <div className="p-3.5 rounded-xl border border-warning-border bg-warning-soft text-warning text-xs flex items-start gap-2.5">
-              <ShieldAlert className="w-5 h-5 shrink-0 text-warning mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold">{t('mentoring.disputeWarningTitle')}</p>
-                <p className="text-xs leading-relaxed text-warning">
-                  {t('mentoring.disputeWarningDesc')}
-                </p>
-              </div>
             </div>
 
             {/* Action buttons */}

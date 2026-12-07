@@ -8,6 +8,7 @@ import { MentoringStatusStrip } from './MentoringUi'
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -774,6 +775,17 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
       {/* Header Chat: siêu gọn 1 dòng khi ở chế độ Workspace */}
       <div className="relative z-20 flex items-center justify-between gap-2.5 border-b border-slate-200/60 bg-white/60 px-4 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/60 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
+          {!ctx.taskId && onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              title={t('common.back')}
+              aria-label={t('common.back')}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-text-muted shadow-xs backdrop-blur-md transition hover:bg-white hover:text-text dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
           <Avatar src={partnerAvatar || undefined} name={partnerName} size={36} className="ring-2 ring-brand-500/20" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">

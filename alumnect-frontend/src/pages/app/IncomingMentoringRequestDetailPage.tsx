@@ -224,7 +224,7 @@ function IncomingMentoringRequestDetailContent() {
                     leftIcon={<MessageSquare className="h-4 w-4" />}
                     className="w-full"
                   >
-                    {t('mentoring.openChatBtn')}
+                    {t('mentoring.discussBtn')}
                   </ButtonLink>
                 )}
               </div>

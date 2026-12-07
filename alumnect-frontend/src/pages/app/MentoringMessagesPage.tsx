@@ -3,7 +3,6 @@ import { format, differenceInCalendarDays } from 'date-fns'
 import {
   Briefcase,
   CalendarClock,
-  ChevronRight,
   ClipboardList,
   Handshake,
   MessageSquare,
@@ -114,7 +113,7 @@ function TaskCard({
       type="button"
       onClick={onOpen}
       className={cn(
-        'group relative flex w-full min-w-0 flex-col overflow-hidden rounded-3xl border bg-surface p-4 text-left shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-soft-border hover:shadow-md sm:p-5',
+        'group relative flex w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-3xl border bg-surface p-4 text-left shadow-[0_2px_12px_rgba(15,23,42,0.03)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary-soft-border hover:shadow-md sm:p-5',
         hasUnread ? 'border-primary-soft-border ring-1 ring-primary-solid/15' : 'border-border',
       )}
     >
@@ -199,14 +198,6 @@ function TaskCard({
 
       {/* Hàng 6: Tin nhắn gần nhất */}
       <LastMessageLine conversation={conversation} />
-
-      {/* Footer CTA */}
-      <div className="mt-3.5 flex w-full items-center justify-between border-t border-border/60 pt-3">
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-primary-solid">
-          {t('mentoring.hubOpenWorkspace')}
-          <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-        </span>
-      </div>
     </button>
   )
 }
@@ -219,7 +210,7 @@ function NegotiationCard({ conversation, onOpen }: { conversation: Conversation;
       type="button"
       onClick={onOpen}
       className={cn(
-        'group flex w-full min-w-0 flex-col justify-between overflow-hidden rounded-3xl border border-dashed bg-surface p-4 text-left shadow-[0_2px_10px_rgba(15,23,42,0.02)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md sm:p-5',
+        'group flex w-full min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border border-dashed bg-surface p-4 text-left shadow-[0_2px_10px_rgba(15,23,42,0.02)] transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md sm:p-5',
         hasUnread
           ? 'border-amber-400 ring-1 ring-amber-400/20'
           : 'border-amber-300/80 dark:border-amber-800/60',
@@ -240,20 +231,10 @@ function NegotiationCard({ conversation, onOpen }: { conversation: Conversation;
             <p className="truncate font-display text-sm font-bold text-text transition-colors group-hover:text-primary-solid">
               {conversation.recipientName}
             </p>
-            <p className="mt-0.5 truncate text-xs text-text-subtle">
-              {t('mentoring.hubOpenNegotiation')}
-            </p>
           </div>
         </div>
 
         <LastMessageLine conversation={conversation} />
-      </div>
-
-      <div className="mt-3.5 flex w-full items-center justify-between border-t border-border/60 pt-3">
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-primary-solid">
-          {t('mentoring.hubOpenNegotiation')}
-          <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-        </span>
       </div>
     </button>
   )
