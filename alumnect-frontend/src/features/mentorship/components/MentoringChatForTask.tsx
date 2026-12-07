@@ -1056,7 +1056,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
           'min-h-0 flex-col gap-4',
           ctx.taskId ? cn('min-w-0 flex-1 overflow-visible lg:order-1 lg:flex', mobileChatVisible ? 'hidden' : 'flex') : 'hidden w-80 shrink-0 overflow-y-auto lg:flex',
         )}
-        aria-label={ctx.taskId ? 'Mentoring Workspace' : t('mentoring.chatPanelTitle', 'Thỏa thuận')}
+        aria-label={ctx.taskId ? t('mentoring.navMessages', 'Không gian làm việc') : t('mentoring.chatPanelTitle', 'Thỏa thuận')}
       >
         {ctx.taskId ? (
           <MentoringTaskWorkspacePanel

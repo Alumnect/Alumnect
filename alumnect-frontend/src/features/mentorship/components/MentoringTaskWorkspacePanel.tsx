@@ -5,13 +5,11 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
-  FileEdit,
   FileText,
   GitBranch,
   HardDrive,
   Link2,
   Loader2,
-  MessageSquare,
   PenTool,
   Plus,
   Scale,
@@ -20,13 +18,10 @@ import {
   Info,
   Check,
   ArrowLeft,
-  ArrowRight,
   ListChecks,
-  Sparkles,
   Users,
   Wallet,
   Video,
-  Undo2,
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { Avatar, Button } from '@/components/ui'
@@ -148,7 +143,6 @@ export function MentoringTaskWorkspacePanel({
   isLoadingMoreActivity,
   onLoadMoreActivity,
   groupLabel,
-  onScrollToTicket,
   onBack,
   headerActions,
   onRefresh,
@@ -361,10 +355,7 @@ export function MentoringTaskWorkspacePanel({
             taskId={taskId}
             detail={taskDetail}
             docs={docs}
-            pendingItems={pendingItems}
-            isClosed={isClosed}
             onTabChange={onTabChange}
-            onAddWorkLog={openAddLog}
             canCreateMeet={canCreateMeet}
           />
         )}
@@ -383,7 +374,7 @@ export function MentoringTaskWorkspacePanel({
           />
         )}
         {activeTab === 'docs' && <DocumentsTab taskId={taskId} canWrite={canWriteDocs} />}
-        {activeTab === 'requests' && <RequestsTab detail={taskDetail} onScrollToTicket={onScrollToTicket} history={requestHistory} />}
+        {activeTab === 'requests' && <RequestsTab history={requestHistory} />}
         {activeTab === 'meetings' && (
           <MentoringMeetTab
             taskId={taskId}
@@ -470,182 +461,218 @@ function InlineStepper({ stage, percent }: { stage: string; percent: number }) {
   )
 }
 
-function OverviewCard({ title, icon, children, className }: { title: string; icon: ReactNode; children: ReactNode; className?: string }) {
+function OverviewCard({
+  title,
+  icon,
+  action,
+  children,
+  className,
+}: {
+  title: string
+  icon: ReactNode
+  action?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
   return (
     <div
       className={cn(
-        'rounded-2xl border border-slate-200/70 bg-white/80 p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] backdrop-blur-md transition hover:border-slate-300/80 dark:border-white/10 dark:bg-white/[0.03]',
+        'min-w-0 rounded-2xl border border-slate-200/70 bg-white/85 p-4 shadow-[0_2px_12px_rgba(15,23,42,0.03)] backdrop-blur-md transition hover:border-slate-300/80 dark:border-white/10 dark:bg-white/[0.03]',
         className,
       )}
     >
-      <h4 className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-text-subtle">
-        {icon}
-        {title}
-      </h4>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-text-subtle">
+          {icon}
+          {title}
+        </h4>
+        {action}
+      </div>
       {children}
     </div>
   )
+}
+
+function getWorkLogBadgeClass(status: string): string {
+  switch (status) {
+    case 'CONFIRMED':
+      return 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+    case 'PENDING_CONFIRMATION':
+      return 'border border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300'
+    case 'REJECTED':
+      return 'border border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300'
+    default:
+      return 'border border-border bg-surface-3 text-text-muted'
+  }
 }
 
 function OverviewTab({
   taskId,
   detail,
   docs,
-  pendingItems,
-  isClosed,
   onTabChange,
-  onAddWorkLog,
   canCreateMeet,
 }: {
   taskId: number
   detail?: MentoringTaskDetail | null
   docs: MentoringTaskDocument[]
-  pendingItems: number
-  isClosed: boolean
   onTabChange: (tab: MentoringWorkspaceTab) => void
-  onAddWorkLog: () => void
   canCreateMeet: boolean
 }) {
   const { t } = useTranslation()
   const overview = detail?.overview
-  const perms = detail?.permissions
   const deal = detail?.deal
   const logs = detail?.workLogs ?? []
-  const pendingLogs = logs.filter((l) => l.status === 'PENDING_CONFIRMATION').length
-
-  // Việc cần làm tiếp theo: suy ra từ quyền + dữ liệu, chỉ điều hướng tới tab/hành động sẵn có
-  const next: { text: string; action?: { label: string; onClick: () => void } } = (() => {
-    if (isClosed) return { text: t('mentoring.workspaceNextClosed') }
-    if (perms?.canConfirmCompletion && detail?.latestCompletion) {
-      return {
-        text: t('mentoring.workspaceNextCompletion'),
-        action: { label: t('mentoring.workspaceGoRequests'), onClick: () => onTabChange('requests') },
-      }
-    }
-    if (pendingItems > 0) {
-      return {
-        text: t('mentoring.workspaceNextRequests', { count: pendingItems }),
-        action: { label: t('mentoring.workspaceGoRequests'), onClick: () => onTabChange('requests') },
-      }
-    }
-    if (perms?.isStudent && pendingLogs > 0) {
-      return {
-        text: t('mentoring.workspaceNextConfirmLogs', { count: pendingLogs }),
-        action: { label: t('mentoring.workspaceGoWorkLogs'), onClick: () => onTabChange('worklogs') },
-      }
-    }
-    if (perms?.canAddWorkLog) {
-      return { text: t('mentoring.workspaceNextAddLog'), action: { label: t('mentoring.workspaceAddLogBtn'), onClick: onAddWorkLog } }
-    }
-    return { text: t('mentoring.workspaceNextNone') }
-  })()
+  const sortedLogs = useMemo(
+    () => [...logs].sort((a, b) => (b.logDate || '').localeCompare(a.logDate || '') || b.id - a.id),
+    [logs],
+  )
+  const confirmedLogs = logs.filter((l) => l.status === 'CONFIRMED').length
 
   return (
-    <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-      <div className="space-y-4">
-      <OverviewCard
-        title={t('mentoring.workspaceNextTitle')}
-        icon={<Sparkles className="h-4 w-4" />}
-        className="border-primary-soft-border bg-brand-50/60 dark:bg-brand-500/10"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="flex items-center gap-2 text-sm font-semibold text-text">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-text-subtle" />
-            {next.text}
-          </p>
-          {next.action && (
-            <Button size="sm" onClick={next.action.onClick} rightIcon={<ArrowRight className="h-3.5 w-3.5" />} className="h-9 rounded-xl text-xs">
-              {next.action.label}
-            </Button>
-          )}
-        </div>
-      </OverviewCard>
+    <div className="space-y-4">
+      {/* Bố cục 2 cột cân bằng (7/12 nội dung & tiến độ · 5/12 tài chính, lịch họp & tài liệu) */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-12 xl:items-start">
+        {/* CỘT TRÁI (7/12): Phạm vi & Kết quả mong đợi + Nhật ký gần đây */}
+        <div className="min-w-0 space-y-4 xl:col-span-7">
+          <OverviewCard title={t('mentoring.workspaceScopeTitle')} icon={<FileText className="h-4 w-4 text-primary-solid" />}>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-text">{overview?.taskScope || deal?.taskScope || '—'}</p>
 
-      <OverviewCard title={t('mentoring.workspaceScopeTitle')} icon={<FileText className="h-4 w-4" />}>
-        <p className="whitespace-pre-wrap text-sm text-text">{overview?.taskScope || deal?.taskScope || '—'}</p>
-        {deal?.expectedResult && (
-          <>
-            <p className="mt-3 text-xs font-semibold text-text-subtle">{t('mentoring.workspaceExpectedResult')}</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-text-muted">{deal.expectedResult}</p>
-          </>
-        )}
-        {(overview?.taskType || overview?.workingMode) && (
-          <p className="mt-3 text-xs text-text-subtle">
-            {[MENTORING_TASK_TYPE_LABELS[overview?.taskType ?? ''], MENTORING_WORKING_MODE_LABELS[overview?.workingMode ?? '']]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        )}
-      </OverviewCard>
-      </div>
+            {deal?.expectedResult && (
+              <div className="mt-3.5 rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-text-subtle">
+                  {t('mentoring.workspaceExpectedResult')}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-text-muted">{deal.expectedResult}</p>
+              </div>
+            )}
 
-      <div className="space-y-4">
-
-      <OverviewCard title={t('mentoring.meetUpcomingTitle')} icon={<Video className="h-4 w-4" />}>
-        <MentoringMeetUpcoming
-          taskId={taskId}
-          taskTitle={overview?.taskTitle ?? ''}
-          canCreate={canCreateMeet}
-          workingMode={overview?.workingMode}
-          onOpenTab={() => onTabChange('meetings')}
-        />
-      </OverviewCard>
-
-      <OverviewCard title={t('mentoring.workspaceDealTitle')} icon={<Wallet className="h-4 w-4" />}>
-        <dl className="space-y-2.5 text-sm">
-          <div className="flex justify-between gap-3">
-            <dt className="text-text-subtle">{t('mentoring.workspaceAgreedPrice')}</dt>
-            <dd className="font-bold text-text">{formatVnd(overview?.agreedPrice)}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-text-subtle">{t('mentoring.workspaceEscrow')}</dt>
-            <dd className="font-bold text-text">{formatVnd(overview?.escrowBalance ?? 0)}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-text-subtle">{t('mentoring.workspaceStatDeadline')}</dt>
-            <dd className="font-bold text-text">{overview?.deadline ? fmtDate(overview.deadline) : '—'}</dd>
-          </div>
-        </dl>
-      </OverviewCard>
-
-      <OverviewCard title={t('mentoring.workspaceRecentLogs')} icon={<ListChecks className="h-4 w-4" />}>
-        {logs.length === 0 ? (
-          <p className="text-xs text-text-subtle">{t('mentoring.workspaceNoLogs')}</p>
-        ) : (
-          <ul className="space-y-2">
-            {[...logs]
-              .sort((a, b) => (b.logDate || '').localeCompare(a.logDate || ''))
-              .slice(0, 3)
-              .map((l) => (
-                <li key={l.id} className="flex items-start gap-2 text-xs">
-                  <span className="shrink-0 font-semibold tabular-nums text-text-muted">{fmtDate(l.logDate)}</span>
-                  <span className="line-clamp-1 min-w-0 flex-1 text-text">{l.description}</span>
-                  <span className="shrink-0 rounded-full bg-surface-3 px-2 py-0.5 text-text-muted">
-                    {t(`mentoring.workspaceLogStatus_${l.status}`, l.status)}
+            {(overview?.taskType || overview?.workingMode) && (
+              <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+                {overview?.taskType && MENTORING_TASK_TYPE_LABELS[overview.taskType] && (
+                  <span className="rounded-full border border-slate-200/80 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-text-muted dark:border-white/10 dark:bg-white/5">
+                    {MENTORING_TASK_TYPE_LABELS[overview.taskType]}
                   </span>
-                </li>
-              ))}
-          </ul>
-        )}
-        <button type="button" onClick={() => onTabChange('worklogs')} className="mt-3 text-xs font-semibold text-primary-solid hover:underline">
-          {t('mentoring.workspaceViewAll')}
-        </button>
-      </OverviewCard>
+                )}
+                {overview?.workingMode && MENTORING_WORKING_MODE_LABELS[overview.workingMode] && (
+                  <span className="rounded-full border border-slate-200/80 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-text-muted dark:border-white/10 dark:bg-white/5">
+                    {MENTORING_WORKING_MODE_LABELS[overview.workingMode]}
+                  </span>
+                )}
+              </div>
+            )}
+          </OverviewCard>
 
-      <OverviewCard title={t('mentoring.workspaceRecentDocs')} icon={<FileText className="h-4 w-4" />}>
-        {docs.length === 0 ? (
-          <p className="text-xs text-text-subtle">{t('mentoring.workspaceTaskDocsEmpty')}</p>
-        ) : (
-          <ul className="space-y-2">
-            {docs.slice(0, 3).map((d) => (
-              <DocumentItem key={d.id} doc={d} />
-            ))}
-          </ul>
-        )}
-        <button type="button" onClick={() => onTabChange('docs')} className="mt-3 text-xs font-semibold text-primary-solid hover:underline">
-          {t('mentoring.workspaceViewAll')}
-        </button>
-      </OverviewCard>
+          <OverviewCard
+            title={t('mentoring.workspaceRecentLogs')}
+            icon={<ListChecks className="h-4 w-4 text-primary-solid" />}
+            action={
+              logs.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    {confirmedLogs}/{logs.length} đã xác nhận
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onTabChange('worklogs')}
+                    className="text-xs font-semibold text-primary-solid hover:underline"
+                  >
+                    {t('mentoring.workspaceViewAll')}
+                  </button>
+                </div>
+              ) : undefined
+            }
+          >
+            {sortedLogs.length === 0 ? (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-text-subtle">{t('mentoring.workspaceNoLogs')}</p>
+                <button type="button" onClick={() => onTabChange('worklogs')} className="text-xs font-semibold text-primary-solid hover:underline">
+                  {t('mentoring.workspaceViewAll')}
+                </button>
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-200/60 dark:divide-white/[0.07]">
+                {sortedLogs.slice(0, 4).map((l) => (
+                  <li key={l.id} className="py-2.5 first:pt-0 last:pb-0">
+                    <button
+                      type="button"
+                      onClick={() => onTabChange('worklogs')}
+                      className="group flex w-full min-w-0 items-center gap-2.5 text-left text-xs transition hover:opacity-90"
+                    >
+                      <span className="shrink-0 rounded-lg bg-surface-2 px-2 py-1 font-semibold tabular-nums text-text-muted">
+                        {fmtDate(l.logDate)}
+                      </span>
+                      <span className="line-clamp-1 min-w-0 flex-1 font-medium text-text group-hover:text-primary-solid">
+                        {l.description}
+                      </span>
+                      <span
+                        className={cn(
+                          'shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+                          getWorkLogBadgeClass(l.status),
+                        )}
+                      >
+                        {t(`mentoring.workspaceLogStatus_${l.status}`, l.status)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </OverviewCard>
+        </div>
+
+        {/* CỘT PHẢI (5/12): Thỏa thuận + Buổi họp sắp tới + Tài liệu gần đây */}
+        <div className="min-w-0 space-y-4 xl:col-span-5">
+          <OverviewCard title={t('mentoring.workspaceDealTitle')} icon={<Wallet className="h-4 w-4 text-primary-solid" />}>
+            <dl className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <dt className="text-text-subtle">{t('mentoring.workspaceAgreedPrice')}</dt>
+                <dd className="mt-1 text-base font-bold tabular-nums text-text">{formatVnd(overview?.agreedPrice)}</dd>
+              </div>
+              <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <dt className="text-text-subtle">{t('mentoring.workspaceEscrow')}</dt>
+                <dd className="mt-1 text-base font-bold tabular-nums text-text">{formatVnd(overview?.escrowBalance ?? 0)}</dd>
+              </div>
+              <div className="col-span-2 flex items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.03]">
+                <dt className="flex items-center gap-1.5 text-text-subtle">
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  {t('mentoring.workspaceStatDeadline')}
+                </dt>
+                <dd className="font-bold tabular-nums text-text">{overview?.deadline ? fmtDate(overview.deadline) : '—'}</dd>
+              </div>
+            </dl>
+          </OverviewCard>
+
+          <OverviewCard title={t('mentoring.meetUpcomingTitle')} icon={<Video className="h-4 w-4 text-primary-solid" />}>
+            <MentoringMeetUpcoming
+              taskId={taskId}
+              taskTitle={overview?.taskTitle ?? ''}
+              canCreate={canCreateMeet}
+              workingMode={overview?.workingMode}
+              onOpenTab={() => onTabChange('meetings')}
+            />
+          </OverviewCard>
+
+          <OverviewCard
+            title={t('mentoring.workspaceRecentDocs')}
+            icon={<FileText className="h-4 w-4 text-primary-solid" />}
+            action={
+              <button type="button" onClick={() => onTabChange('docs')} className="text-xs font-semibold text-primary-solid hover:underline">
+                {t('mentoring.workspaceViewAll')}
+              </button>
+            }
+          >
+            {docs.length === 0 ? (
+              <p className="text-xs text-text-subtle">{t('mentoring.workspaceTaskDocsEmpty')}</p>
+            ) : (
+              <ul className="space-y-2">
+                {docs.slice(0, 3).map((d) => (
+                  <DocumentItem key={d.id} doc={d} />
+                ))}
+              </ul>
+            )}
+          </OverviewCard>
+        </div>
       </div>
     </div>
   )
@@ -884,132 +911,29 @@ function DocumentItem({ doc }: { doc: MentoringTaskDocument }) {
 
 /* ---------------------------------- Tab Yêu cầu ---------------------------------- */
 
-function RequestsTab({
-  detail,
-  onScrollToTicket,
-  history,
-}: {
-  detail?: MentoringTaskDetail | null
-  onScrollToTicket?: () => void
-  history?: ReactNode
-}) {
+function RequestsTab({ history }: { history?: ReactNode }) {
   const { t } = useTranslation()
-  const statusLabel = (s?: string | null) => (s ? t(`mentoring.workspaceStatus_${s}`, s) : '')
 
-  const cards: { key: string; icon: ReactNode; type: string; status?: string | null; from?: string | null; lines: string[] }[] = []
-
-  const ext = detail?.activeExtension
-  if (ext) {
-    cards.push({
-      key: 'ext',
-      icon: <CalendarClock className="h-4 w-4" />,
-      type: t('mentoring.workspaceReqExtension'),
-      status: ext.status,
-      from: ext.createdByName,
-      lines: [t('mentoring.workspaceNewDeadline', { date: fmtTime(ext.proposedDeadline) }), ext.reason],
-    })
-  }
-  const am = detail?.activeAmendment
-  if (am) {
-    cards.push({
-      key: 'am',
-      icon: <FileEdit className="h-4 w-4" />,
-      type: t('mentoring.workspaceReqAmendment'),
-      status: am.status,
-      from: am.createdByName,
-      lines: [
-        ...(am.additionalAmount ? [t('mentoring.workspaceAdditionalAmount', { amount: formatVnd(am.additionalAmount) })] : []),
-        ...(am.newDeadline ? [t('mentoring.workspaceNewDeadline', { date: fmtTime(am.newDeadline) })] : []),
-        am.reason,
-      ],
-    })
-  }
-  const st = detail?.activeSettlementProposal
-  if (st) {
-    cards.push({
-      key: 'st',
-      icon: <Undo2 className="h-4 w-4" />,
-      type: t('mentoring.workspaceReqSettlement'),
-      status: st.status,
-      from: st.createdByName,
-      lines: [
-        t('mentoring.workspaceMentorAmount', { amount: formatVnd(st.mentorAmount) }),
-        t('mentoring.workspaceStudentRefund', { amount: formatVnd(st.studentRefund) }),
-        st.reason,
-      ],
-    })
-  }
-  const co = detail?.latestCompletion
-  if (co) {
-    cards.push({
-      key: 'co',
-      icon: <CheckCircle2 className="h-4 w-4" />,
-      type: t('mentoring.workspaceReqCompletion'),
-      status: co.status,
-      from: co.submittedBy?.fullName,
-      lines: [co.finalSummary],
-    })
-  }
-  const tk = detail?.activeTicket
-  if (tk) {
-    cards.push({
-      key: 'tk',
-      icon: <Scale className="h-4 w-4" />,
-      type: `${t('mentoring.workspaceReqTicket')} ${tk.ticketCode ?? ''}`.trim(),
-      status: tk.status,
-      from: tk.createdByName ?? tk.createdBy?.fullName,
-      lines: [tk.title],
-    })
-  }
-
-  if (cards.length === 0 && !history) {
-    return <p className="rounded-2xl bg-surface-2 p-4 text-center text-xs text-text-subtle">{t('mentoring.workspaceNoRequests')}</p>
+  if (!history) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200/80 bg-white/60 px-6 py-10 text-center dark:border-white/10 dark:bg-white/[0.02]">
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-2 text-text-subtle">
+          <Scale className="h-5 w-5" />
+        </div>
+        <p className="text-sm font-semibold text-text">{t('mentoring.workspaceNoRequests')}</p>
+        <p className="mt-1 max-w-sm text-xs text-text-subtle">
+          Lịch sử thỏa thuận (Deal Ticket) và các yêu cầu điều chỉnh của nhiệm vụ sẽ hiển thị tại đây.
+        </p>
+      </div>
+    )
   }
 
   return (
-    <div className="space-y-6">
-    {cards.length > 0 && (
-    <div>
-    <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-subtle">{t('mentoring.workspacePendingTitle')}</h4>
-    <ul className="grid gap-3 xl:grid-cols-2">
-      {cards.map((c) => (
-        <li key={c.key} className="rounded-2xl border border-border p-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 font-semibold text-text">
-              <span className="text-text-subtle">{c.icon}</span>
-              {c.type}
-            </span>
-            <span className="rounded-full bg-surface-3 px-2 py-0.5 font-semibold text-text-muted">{statusLabel(c.status)}</span>
-          </div>
-          {c.from && <p className="mt-1.5 text-text-subtle">{t('mentoring.workspaceFrom', { name: c.from })}</p>}
-          {c.lines.filter(Boolean).map((l, i) => (
-            <p key={i} className="mt-1 line-clamp-3 whitespace-pre-wrap text-text-muted">
-              {l}
-            </p>
-          ))}
-          {onScrollToTicket && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onScrollToTicket}
-              leftIcon={<MessageSquare className="h-3.5 w-3.5" />}
-              className="mt-2.5 h-8 w-full rounded-xl text-xs"
-            >
-              {t('mentoring.workspaceViewInChat')}
-            </Button>
-          )}
-        </li>
-      ))}
-    </ul>
-    </div>
-    )}
-    {history && (
-      <div>
-        <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-subtle">{t('mentoring.workspaceHistoryTitle')}</h4>
-        <div className="space-y-3">{history}</div>
+    <OverviewCard title={t('mentoring.workspaceHistoryTitle')} icon={<FileText className="h-4 w-4 text-primary-solid" />}>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2 [&>*]:min-w-0">
+        {history}
       </div>
-    )}
-    </div>
+    </OverviewCard>
   )
 }
 

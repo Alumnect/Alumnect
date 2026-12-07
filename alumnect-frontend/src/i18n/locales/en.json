@@ -2591,6 +2591,8 @@
     "taskResolvedByAdminDesc": "Task was resolved by Admin.",
     "loadingOlderMessages": "Loading older messages...",
     "startChatAboutRequest": "Discuss the request",
+    "workspaceChatEmptyTitle": "No messages yet",
+    "workspaceChatEmptyDesc": "Chat directly with your mentoring partner to coordinate work. System updates are kept in the Activity tab.",
     "chatEmptyMentorHint": "Discuss with the Student, then use the \"Deal\" button to accept the deal as requested or create a new Deal Ticket.",
     "chatEmptyStudentHint": "Discuss scope, price, and deadline with your Mentor. Deal Tickets from the Mentor will appear here.",
     "taskEndedCannotChat": "Task has ended; cannot send more messages.",

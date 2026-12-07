@@ -28,7 +28,7 @@ export function MentorshipLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="mentoring-shell grid min-w-0 grid-cols-1 gap-4 sm:gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-6 2xl:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="mentoring-shell grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-6 2xl:grid-cols-[16rem_minmax(0,1fr)]">
       <div className="min-w-0 xl:h-full xl:min-h-0">
         <MentorshipSidebar />
       </div>
