@@ -9,6 +9,7 @@ import { BrandIcon } from '@/components/BrandIcon'
 import { Header } from '@/components/Header'
 import { mentoringApi } from '@/api/mentoring'
 import { useMentoringTheme } from '@/theme/mentoringTheme'
+import { GoogleMeetCard } from '@/components/MentoringMeet'
 import { withAlumniOnly } from '@/components/AlumniOnly'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -115,6 +116,8 @@ function MentorStatusScreen() {
           <CheckRow ok={s.bankInformationComplete} label="Khai báo tài khoản ngân hàng nhận thù lao" />
           <CheckRow ok={s.hasSubscription && s.subscriptionStatus === 'ACTIVE'} label="Kích hoạt gói thành viên Mentor" last />
         </View>
+
+        {s.hasMentorProfile ? <GoogleMeetCard canConnect={!!s.active} /> : null}
 
         {/* Action Buttons */}
         <View style={{ gap: 10, marginTop: 16 }}>

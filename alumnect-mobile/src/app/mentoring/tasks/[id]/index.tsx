@@ -30,7 +30,9 @@ import { Header } from '@/components/Header'
 import { PaymentSheet } from '@/components/PaymentSheet'
 import { SheetModal } from '@/components/SheetModal'
 import { WorkLogCard } from '@/components/WorkLogCard'
-import { TASK_STATUS_LABEL, TICKET_STATUS_LABEL, taskApi } from '@/api/mentoringTask'
+import { TaskDocsSection } from '@/components/MentoringTaskDocs'
+import { TaskMeetSection } from '@/components/MentoringMeet'
+import { TASK_STATUS_LABEL, TICKET_STATUS_LABEL, isTaskClosed, taskApi } from '@/api/mentoringTask'
 import type { TaskCheckout } from '@/api/mentoringTask'
 import { formatVnd } from '@/api/mentoring'
 import { useMentoringTheme } from '@/theme/mentoringTheme'
@@ -724,6 +726,10 @@ export default function TaskDetailScreen() {
             </Txt>
           </Card>
         ) : null}
+
+        {/* Tài liệu & Buổi họp Meet (Mentoring Workspace) */}
+        <TaskDocsSection taskId={tid} closed={isTaskClosed(o.status)} />
+        <TaskMeetSection taskId={tid} taskTitle={o.taskTitle} isMentor={p.isMentor} closed={isTaskClosed(o.status)} workingMode={o.workingMode} />
 
         {/* Work Logs Section */}
         <View style={styles.sectionHeaderRow}>

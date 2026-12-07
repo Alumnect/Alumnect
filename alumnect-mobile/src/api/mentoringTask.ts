@@ -277,6 +277,66 @@ export interface TaskCheckout {
 
 export interface Review { id: number; rating: number; comment?: string | null }
 
+export interface TaskDocument {
+  id: number
+  taskId: number
+  docType: 'FILE' | 'LINK'
+  title: string
+  fileUrl: string
+  fileName?: string | null
+  fileSize?: number | null
+  fileType?: string | null
+  uploaderId: number
+  uploaderName: string
+  uploaderAvatar?: string | null
+  createdAt: string
+}
+export interface RequestAttachment { id: number; fileName: string; fileUrl: string; fileSize: number; fileType?: string; createdAt: string }
+export interface CreateTaskDocumentPayload { docType: 'FILE' | 'LINK'; title: string; fileUrl: string; fileName?: string; fileSize?: number; fileType?: string }
+
+export type MeetSessionStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type MeetAttendanceStatus = 'PENDING_CHECK' | 'VERIFIED_PASS' | 'LOW_ATTENDANCE_WARNING' | 'NO_SHOW'
+export type MeetMatchMethod = 'GOOGLE_ID' | 'DISPLAY_NAME' | 'ANONYMOUS_FALLBACK' | 'NONE'
+export interface GoogleMeetStatus { configured: boolean; connected: boolean; email?: string | null; connectedAt?: string | null }
+export interface MeetSession {
+  id: number
+  taskId: number
+  mentorId: number
+  mentorName: string
+  studentId: number
+  studentName: string
+  title: string
+  meetingUri: string
+  meetingCode?: string | null
+  scheduledStartTime: string
+  scheduledDurationMinutes: number
+  status: MeetSessionStatus
+  attendanceStatus: MeetAttendanceStatus
+  attendanceMatchMethod?: MeetMatchMethod | null
+  menteeAttendedMinutes?: number | null
+  mentorAttendedMinutes?: number | null
+  attendanceRatio?: number | null
+  attendanceWarningNote?: string | null
+  checkedAt?: string | null
+  canCheckAttendance: boolean
+  canCancel: boolean
+}
+export interface CreateMeetPayload { title: string; scheduledStartTime: string; scheduledDurationMinutes: number }
+export interface MeetAttendanceResult {
+  session: MeetSession
+  participants: { displayName: string; role: 'MENTOR' | 'MENTEE' | 'OTHER'; minutes: number; matchMethod?: MeetMatchMethod | null }[]
+  message?: string | null
+}
+
+/** Task đã đóng: không cho ghi (tài liệu, buổi họp...) — khớp Web. */
+export const isTaskClosed = (status?: string | null) => ['COMPLETED', 'CANCELLED', 'DISPUTED', 'RESOLVED'].includes(String(status ?? ''))
+export const isMeetJoinable = (s: MeetSession) => s.status === 'SCHEDULED' || s.status === 'IN_PROGRESS'
+/** Sắp tới (SCHEDULED/IN_PROGRESS) trước theo giờ tăng dần, rồi các buổi đã qua theo giờ giảm dần. */
+export function sortMeetSessions(list: MeetSession[]): MeetSession[] {
+  const time = (s: MeetSession) => new Date(s.scheduledStartTime).getTime() || 0
+  return [...list.filter(isMeetJoinable).sort((a, b) => time(a) - time(b)), ...list.filter((s) => !isMeetJoinable(s)).sort((a, b) => time(b) - time(a))]
+}
+
 const d = <T>(p: Promise<ApiResponse<T>>) => p.then((r) => r.data)
 const T = '/mentoring/tasks'
 
@@ -326,6 +386,19 @@ export const taskApi = {
   addEvidence: (tid: number, p: { title?: string; description?: string; fileUrl: string; fileName?: string; fileSize?: number; fileType?: string }) => d(http.post<unknown, ApiResponse<Evidence>>(`${T}/tickets/${tid}/evidences`, p)),
   ticketMessages: (tid: number) => d(http.get<unknown, ApiResponse<TicketMessage[]>>(`${T}/tickets/${tid}/messages`)),
   sendTicketMessage: (tid: number, p: { content: string; messageType?: string; proposedMentorAmount?: number | null; proposedStudentRefund?: number | null }) => d(http.post<unknown, ApiResponse<TicketMessage>>(`${T}/tickets/${tid}/messages`, p)),
+
+
+  documents: (id: number) => d(http.get<unknown, ApiResponse<TaskDocument[]>>(`${T}/${id}/documents`)).then((r) => r ?? []),
+  requestAttachments: (id: number) => d(http.get<unknown, ApiResponse<RequestAttachment[]>>(`${T}/${id}/request-attachments`)).then((r) => r ?? []),
+  createDocument: (id: number, p: CreateTaskDocumentPayload) => d(http.post<unknown, ApiResponse<TaskDocument>>(`${T}/${id}/documents`, p)),
+
+  meetStatus: () => d(http.get<unknown, ApiResponse<GoogleMeetStatus>>('/mentoring/google-meet/status')),
+  meetAuthUrl: () => d(http.get<unknown, ApiResponse<{ url: string }>>('/mentoring/google-meet/auth-url')),
+  meetDisconnect: () => d(http.delete<unknown, ApiResponse<unknown>>('/mentoring/google-meet/disconnect')),
+  meetSessions: (id: number) => d(http.get<unknown, ApiResponse<MeetSession[]>>(`${T}/${id}/meet-sessions`)).then((r) => r ?? []),
+  createMeet: (id: number, p: CreateMeetPayload) => d(http.post<unknown, ApiResponse<MeetSession>>(`${T}/${id}/meet-sessions`, p)),
+  cancelMeet: (sid: number) => d(http.post<unknown, ApiResponse<MeetSession>>(`/mentoring/meet-sessions/${sid}/cancel`)),
+  checkMeet: (sid: number) => d(http.post<unknown, ApiResponse<MeetAttendanceResult>>(`/mentoring/meet-sessions/${sid}/check-attendance`, {})),
 
   myReview: (taskId: number) => d(http.get<unknown, ApiResponse<Review | null>>(`/mentoring/reviews/tasks/${taskId}`)),
   review: (p: { taskId: number; rating: number; comment?: string }) => d(http.post<unknown, ApiResponse<Review>>('/mentoring/reviews', p)),
