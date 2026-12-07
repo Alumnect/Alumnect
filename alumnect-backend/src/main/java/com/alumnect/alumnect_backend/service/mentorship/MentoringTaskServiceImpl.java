@@ -310,7 +310,8 @@ public class MentoringTaskServiceImpl implements MentoringTaskService {
         boolean isCoreParticipant = isStudent || isMentor;
         boolean isReadOnly = task.getStatus() == MentoringTaskStatus.COMPLETED
                 || task.getStatus() == MentoringTaskStatus.CANCELLED
-                || task.getStatus() == MentoringTaskStatus.DISPUTED;
+                || task.getStatus() == MentoringTaskStatus.DISPUTED
+                || task.getStatus() == MentoringTaskStatus.RESOLVED;
         boolean canAddWorkLog = isMentor && !isReadOnly;
         boolean canEditWorkLog = isMentor && !isReadOnly && workLogs.stream().anyMatch(w -> Boolean.TRUE.equals(w.getCanEdit()));
         boolean canConfirmWorkLog = isStudent && !isReadOnly && workLogs.stream().anyMatch(w -> w.getStatus() == WorkLogStatus.PENDING_CONFIRMATION);

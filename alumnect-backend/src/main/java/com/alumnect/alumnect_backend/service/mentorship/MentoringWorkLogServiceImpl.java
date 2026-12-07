@@ -58,7 +58,8 @@ public class MentoringWorkLogServiceImpl implements MentoringWorkLogService {
         boolean isStudent = task.getStudent().getId().equals(currentUserId);
         boolean taskAllowsAction = task.getStatus() != MentoringTaskStatus.COMPLETED
                 && task.getStatus() != MentoringTaskStatus.CANCELLED
-                && task.getStatus() != MentoringTaskStatus.DISPUTED;
+                && task.getStatus() != MentoringTaskStatus.DISPUTED
+                && task.getStatus() != MentoringTaskStatus.RESOLVED;
 
         return logs.stream().map(logItem -> {
             MentoringWorkLogResponse res = workLogMapper.toWorkLogResponse(logItem);
@@ -90,7 +91,8 @@ public class MentoringWorkLogServiceImpl implements MentoringWorkLogService {
         boolean isStudent = task.getStudent().getId().equals(currentUserId);
         boolean taskAllowsAction = task.getStatus() != MentoringTaskStatus.COMPLETED
                 && task.getStatus() != MentoringTaskStatus.CANCELLED
-                && task.getStatus() != MentoringTaskStatus.DISPUTED;
+                && task.getStatus() != MentoringTaskStatus.DISPUTED
+                && task.getStatus() != MentoringTaskStatus.RESOLVED;
 
         MentoringWorkLogResponse response = workLogMapper.toWorkLogResponse(workLog);
         response.setCanEdit(isMentor && taskAllowsAction && workLog.getStatus() != WorkLogStatus.CONFIRMED);
@@ -132,6 +134,9 @@ public class MentoringWorkLogServiceImpl implements MentoringWorkLogService {
         }
         if (task.getStatus() == MentoringTaskStatus.DISPUTED) {
             throw new ConflictException("Mentoring Task đang trong quá trình khiếu nại/tranh chấp, không thể thêm nhật ký công việc.");
+        }
+        if (task.getStatus() == MentoringTaskStatus.RESOLVED) {
+            throw new ConflictException("Mentoring Task đã được Ban Quản Trị giải quyết, không thể thêm nhật ký công việc mới.");
         }
 
         // 3. Nếu Task đang ở PREPARATION, tự động kích hoạt chuyển sang IN_PROGRESS khi bắt đầu có Work Log
@@ -214,6 +219,9 @@ public class MentoringWorkLogServiceImpl implements MentoringWorkLogService {
         }
         if (task.getStatus() == MentoringTaskStatus.DISPUTED) {
             throw new ConflictException("Mentoring Task đang có tranh chấp, không thể chỉnh sửa nhật ký công việc.");
+        }
+        if (task.getStatus() == MentoringTaskStatus.RESOLVED) {
+            throw new ConflictException("Mentoring Task đã được Ban Quản Trị giải quyết, không thể chỉnh sửa nhật ký công việc.");
         }
 
         // 4. Invariant: Chỉ được sửa khi trạng thái là PENDING_CONFIRMATION hoặc REJECTED (chưa CONFIRMED)
