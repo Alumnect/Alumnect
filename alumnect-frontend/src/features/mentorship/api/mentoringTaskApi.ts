@@ -39,6 +39,10 @@ import type {
   CreateTicketMessagePayload,
   MentoringTaskDocument,
   CreateTaskDocumentPayload,
+  GoogleMeetStatus,
+  MentoringMeetSession,
+  CreateMeetSessionPayload,
+  MentoringMeetAttendanceResponse,
 } from '../model/mentoringTaskTypes'
 
 export interface PresignedUrlData {
@@ -618,5 +622,51 @@ export const mentoringTaskApi = {
     )
     return res.data
   },
-}
 
+  /* ---------------------------- Google Meet ---------------------------- */
+
+  /** Trạng thái liên kết Google của Mentor hiện tại */
+  getGoogleMeetStatus: async (): Promise<GoogleMeetStatus> => {
+    const res = await http.get<any, ApiResponse<GoogleMeetStatus>>('/mentoring/google-meet/status')
+    return res.data
+  },
+
+  /** Lấy URL OAuth của Google để chuyển hướng liên kết */
+  getGoogleMeetAuthUrl: async (): Promise<{ url: string }> => {
+    const res = await http.get<any, ApiResponse<{ url: string }>>('/mentoring/google-meet/auth-url')
+    return res.data
+  },
+
+  disconnectGoogleMeet: async (): Promise<void> => {
+    await http.delete<any, ApiResponse<unknown>>('/mentoring/google-meet/disconnect')
+  },
+
+  getTaskMeetSessions: async (taskId: number): Promise<MentoringMeetSession[]> => {
+    const res = await http.get<any, ApiResponse<MentoringMeetSession[]>>(`/mentoring/tasks/${taskId}/meet-sessions`)
+    return res.data ?? []
+  },
+
+  createMeetSession: async (taskId: number, payload: CreateMeetSessionPayload): Promise<MentoringMeetSession> => {
+    const res = await http.post<any, ApiResponse<MentoringMeetSession>>(
+      `/mentoring/tasks/${taskId}/meet-sessions`,
+      payload
+    )
+    return res.data
+  },
+
+  cancelMeetSession: async (sessionId: number): Promise<MentoringMeetSession> => {
+    const res = await http.post<any, ApiResponse<MentoringMeetSession>>(`/mentoring/meet-sessions/${sessionId}/cancel`)
+    return res.data
+  },
+
+  checkMeetAttendance: async (
+    sessionId: number,
+    conferenceRecordId?: string
+  ): Promise<MentoringMeetAttendanceResponse> => {
+    const res = await http.post<any, ApiResponse<MentoringMeetAttendanceResponse>>(
+      `/mentoring/meet-sessions/${sessionId}/check-attendance`,
+      conferenceRecordId ? { conferenceRecordId } : {}
+    )
+    return res.data
+  },
+}

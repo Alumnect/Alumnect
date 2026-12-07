@@ -852,6 +852,8 @@ export interface MentoringDisputeContext {
   totalConfirmedLogs: number
   latestCompletionSubmission?: MentoringTaskCompletion | null
   totalEscrowAmount: number
+  /** Buổi họp Google Meet & kết quả điểm danh làm căn cứ phân xử (có thể vắng với BE cũ) */
+  meetSessions?: MentoringDisputeMeetSession[] | null
 }
 
 /**
@@ -912,4 +914,79 @@ export interface CreateTaskDocumentPayload {
   fileName?: string
   fileSize?: number
   fileType?: string
+}
+
+/* ------------------------------ Google Meet & điểm danh ------------------------------ */
+
+export type MeetSessionStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type MeetAttendanceStatus = 'PENDING_CHECK' | 'VERIFIED_PASS' | 'LOW_ATTENDANCE_WARNING' | 'NO_SHOW'
+export type MeetAttendanceMatchMethod = 'GOOGLE_ID' | 'DISPLAY_NAME' | 'ANONYMOUS_FALLBACK' | 'NONE'
+
+/** Trạng thái liên kết Google của Mentor hiện tại */
+export interface GoogleMeetStatus {
+  configured: boolean
+  connected: boolean
+  email?: string | null
+  connectedAt?: string | null
+}
+
+export interface MentoringMeetSession {
+  id: number
+  taskId: number
+  mentorId: number
+  mentorName: string
+  studentId: number
+  studentName: string
+  title: string
+  meetingUri: string
+  meetingCode?: string | null
+  scheduledStartTime: string
+  scheduledDurationMinutes: number
+  status: MeetSessionStatus
+  attendanceStatus: MeetAttendanceStatus
+  attendanceMatchMethod?: MeetAttendanceMatchMethod | null
+  menteeAttendedMinutes?: number | null
+  mentorAttendedMinutes?: number | null
+  attendanceRatio?: number | null
+  attendanceWarningNote?: string | null
+  checkedAt?: string | null
+  createdAt: string
+  updatedAt: string
+  canCheckAttendance: boolean
+  canCancel: boolean
+}
+
+export interface CreateMeetSessionPayload {
+  title: string
+  /** ISO string */
+  scheduledStartTime: string
+  scheduledDurationMinutes: number
+}
+
+export interface MeetAttendanceParticipant {
+  displayName: string
+  role: 'MENTOR' | 'MENTEE' | 'OTHER'
+  minutes: number
+  matchMethod?: MeetAttendanceMatchMethod | null
+}
+
+export interface MentoringMeetAttendanceResponse {
+  session: MentoringMeetSession
+  participants: MeetAttendanceParticipant[]
+  message?: string | null
+}
+
+/** Rút gọn buổi họp trong context tranh chấp của Admin */
+export interface MentoringDisputeMeetSession {
+  id: number
+  title: string
+  scheduledStartTime: string
+  scheduledDurationMinutes: number
+  status: MeetSessionStatus
+  attendanceStatus: MeetAttendanceStatus
+  menteeAttendedMinutes?: number | null
+  mentorAttendedMinutes?: number | null
+  attendanceRatio?: number | null
+  attendanceWarningNote?: string | null
+  matchMethod?: MeetAttendanceMatchMethod | null
 }

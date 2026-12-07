@@ -687,6 +687,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
     { key: 'docs', label: t('mentoring.workspaceTabDocs') },
     { key: 'requests', label: t('mentoring.workspaceTabRequests') },
     { key: 'activity', label: t('mentoring.workspaceTabActivity') },
+    { key: 'meetings', label: t('mentoring.workspaceTabMeetings') },
     { key: 'chat', label: t('mentoring.workspaceTabChat') },
   ]
 
@@ -735,7 +736,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 lg:flex-row lg:gap-4">
     {ctx.taskId && (
-      <div className="flex shrink-0 gap-1 overflow-x-auto rounded-2xl border border-white/75 bg-white/75 p-1 shadow-xs backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/70 lg:hidden" role="tablist">
+      <div className="flex shrink-0 gap-1 overflow-x-auto rounded-2xl border border-white/75 bg-white/75 p-1 max-lg:mr-[7.5rem] shadow-xs backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/70 lg:hidden" role="tablist">
         {workspaceMobileTabs.map((tab) => {
           const selected = tab.key === 'chat' ? mobileChatVisible : !mobileChatVisible && workspaceTab === tab.key
           return (

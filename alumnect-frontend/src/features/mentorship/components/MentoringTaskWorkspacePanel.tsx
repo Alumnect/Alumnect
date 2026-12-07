@@ -34,9 +34,11 @@ import { cn } from '@/lib/utils'
 import { MentoringWorkLogList } from './MentoringWorkLogList'
 import { MentoringWorkLogModal } from './MentoringWorkLogModal'
 import { mentoringTaskApi } from '../api/mentoringTaskApi'
-import { useCreateTaskDocument, useTaskDocuments, useTaskRequestAttachments } from '../hooks/useMentoringTasks'
+import { useCreateTaskDocument, useTaskDocuments, useTaskMeetSessions, useTaskRequestAttachments } from '../hooks/useMentoringTasks'
 import { MENTORING_TASK_TYPE_LABELS, MENTORING_WORKING_MODE_LABELS, formatVnd } from '../model/mentoringFlowLabels'
 import { MentoringTaskBadge } from './MentoringTaskBadge'
+import { MentoringMeetTab, MentoringMeetUpcoming } from './MentoringMeetTab'
+import { isMeetJoinable } from '../utils/meetSessions'
 import type { Message } from '@/features/message'
 import type {
   MentoringTaskDetail,
@@ -44,7 +46,7 @@ import type {
   MentoringWorkLog,
 } from '../model/mentoringTaskTypes'
 
-export type MentoringWorkspaceTab = 'overview' | 'worklogs' | 'docs' | 'requests' | 'activity'
+export type MentoringWorkspaceTab = 'overview' | 'worklogs' | 'docs' | 'requests' | 'activity' | 'meetings'
 
 interface MentoringTaskWorkspacePanelProps {
   taskId: number
@@ -101,6 +103,19 @@ const fmtSize = (bytes?: number | null) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/** Biến URL trong tin hệ thống (vd link Google Meet) thành liên kết bấm được */
+function linkify(text: string): ReactNode[] {
+  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer" className="font-semibold text-primary-solid underline-offset-2 hover:underline">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  )
+}
+
 /** Nhận diện link theo domain để chọn icon; Google Meet có nút "Tham gia" */
 function detectLink(url: string): { icon: ReactNode; isMeet: boolean } {
   let host = ''
@@ -143,12 +158,17 @@ export function MentoringTaskWorkspacePanel({
   const [isLogModalOpen, setIsLogModalOpen] = useState(false)
   const [editingLog, setEditingLog] = useState<MentoringWorkLog | null>(null)
   const { data: docs = [] } = useTaskDocuments(taskId)
+  // Buổi họp Google Meet (lỗi/404 từ BE cũ chỉ làm danh sách rỗng)
+  const { data: meetSessions = [] } = useTaskMeetSessions(taskId)
+  const activeMeetCount = meetSessions.filter(isMeetJoinable).length
 
   const permissions = taskDetail?.permissions
   const overview = taskDetail?.overview
   // BE trả 409 khi đăng tài liệu ở các trạng thái đã đóng: ẩn nút đăng
   const isClosed = ['COMPLETED', 'CANCELLED', 'DISPUTED', 'RESOLVED'].includes(String(overview?.status ?? ''))
   const canWriteDocs = !isClosed
+  // Chỉ Mentor của task, task chưa đóng mới được tạo phòng Meet
+  const canCreateMeet = !isClosed && Boolean(permissions?.isMentor)
   const pendingItems = useMemo(
     () =>
       [
@@ -172,6 +192,7 @@ export function MentoringTaskWorkspacePanel({
     { key: 'docs', label: t('mentoring.workspaceTabDocs'), badge: docs.length || undefined },
     { key: 'requests', label: t('mentoring.workspaceTabRequests'), badge: pendingItems || undefined },
     { key: 'activity', label: t('mentoring.workspaceTabActivity') },
+    { key: 'meetings', label: t('mentoring.workspaceTabMeetings'), badge: activeMeetCount || undefined },
   ]
 
   const overdue = Boolean(overview?.overdue ?? overview?.isOverdue)
@@ -215,6 +236,16 @@ export function MentoringTaskWorkspacePanel({
                 {overview && <MentoringTaskBadge status={overview.status} />}
                 {overdue && !isClosed && (
                   <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white">{t('mentoring.overdueBadge')}</span>
+                )}
+                {activeMeetCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onTabChange('meetings')}
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200/70 bg-white/70 px-2.5 py-0.5 text-[11px] font-semibold text-text-muted transition hover:text-text dark:border-white/10 dark:bg-white/5"
+                  >
+                    <Video className="h-3 w-3" />
+                    {t('mentoring.meetChipCount', { count: activeMeetCount })}
+                  </button>
                 )}
                 {overview?.deadline && (
                   <span
@@ -283,6 +314,17 @@ export function MentoringTaskWorkspacePanel({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="workspace-tabpanel"
+                id={`workspace-tab-${tab.key}`}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+                  e.preventDefault()
+                  const i = tabs.findIndex((x) => x.key === tab.key)
+                  const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
+                  onTabChange(next.key)
+                  document.getElementById(`workspace-tab-${next.key}`)?.focus()
+                }}
                 onClick={() => onTabChange(tab.key)}
                 className={cn(
                   'relative flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-200',
@@ -313,15 +355,17 @@ export function MentoringTaskWorkspacePanel({
       </div>
 
       {/* Chỉ vùng này cuộn */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 chat-scrollbar sm:p-5">
+      <div id="workspace-tabpanel" role="tabpanel" aria-labelledby={`workspace-tab-${activeTab}`} className="min-h-0 flex-1 overflow-y-auto p-4 chat-scrollbar sm:p-5">
         {activeTab === 'overview' && (
           <OverviewTab
+            taskId={taskId}
             detail={taskDetail}
             docs={docs}
             pendingItems={pendingItems}
             isClosed={isClosed}
             onTabChange={onTabChange}
             onAddWorkLog={openAddLog}
+            canCreateMeet={canCreateMeet}
           />
         )}
         {activeTab === 'worklogs' && (
@@ -340,6 +384,14 @@ export function MentoringTaskWorkspacePanel({
         )}
         {activeTab === 'docs' && <DocumentsTab taskId={taskId} canWrite={canWriteDocs} />}
         {activeTab === 'requests' && <RequestsTab detail={taskDetail} onScrollToTicket={onScrollToTicket} history={requestHistory} />}
+        {activeTab === 'meetings' && (
+          <MentoringMeetTab
+            taskId={taskId}
+            taskTitle={overview?.taskTitle ?? ''}
+            canCreate={canCreateMeet}
+            workingMode={overview?.workingMode}
+          />
+        )}
         {activeTab === 'activity' && (
           <ActivityTab
             items={activityMessages}
@@ -436,19 +488,23 @@ function OverviewCard({ title, icon, children, className }: { title: string; ico
 }
 
 function OverviewTab({
+  taskId,
   detail,
   docs,
   pendingItems,
   isClosed,
   onTabChange,
   onAddWorkLog,
+  canCreateMeet,
 }: {
+  taskId: number
   detail?: MentoringTaskDetail | null
   docs: MentoringTaskDocument[]
   pendingItems: number
   isClosed: boolean
   onTabChange: (tab: MentoringWorkspaceTab) => void
   onAddWorkLog: () => void
+  canCreateMeet: boolean
 }) {
   const { t } = useTranslation()
   const overview = detail?.overview
@@ -524,6 +580,16 @@ function OverviewTab({
       </div>
 
       <div className="space-y-4">
+
+      <OverviewCard title={t('mentoring.meetUpcomingTitle')} icon={<Video className="h-4 w-4" />}>
+        <MentoringMeetUpcoming
+          taskId={taskId}
+          taskTitle={overview?.taskTitle ?? ''}
+          canCreate={canCreateMeet}
+          workingMode={overview?.workingMode}
+          onOpenTab={() => onTabChange('meetings')}
+        />
+      </OverviewCard>
 
       <OverviewCard title={t('mentoring.workspaceDealTitle')} icon={<Wallet className="h-4 w-4" />}>
         <dl className="space-y-2.5 text-sm">
@@ -993,7 +1059,7 @@ function ActivityTab({
               {activityIcon(m.content)}
             </span>
             <p className="text-xs font-semibold tabular-nums text-text-subtle">{fmtTime(m.createdAt)}</p>
-            <p className="mt-0.5 whitespace-pre-line text-sm text-text">{m.content}</p>
+            <p className="mt-0.5 whitespace-pre-line break-words text-sm text-text">{linkify(m.content ?? '')}</p>
           </li>
         ))}
       </ol>
