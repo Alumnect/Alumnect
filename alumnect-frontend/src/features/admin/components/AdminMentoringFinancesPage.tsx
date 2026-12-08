@@ -11,10 +11,11 @@ import {
   Undo2,
   ChevronDown,
   ChevronUp,
+  ShieldCheck,
 } from 'lucide-react'
 import { Badge, EmptyState, Pagination, Skeleton, SelectDropdown } from '@/components/ui'
 import { Button } from '@/components/ui/Button'
-import { useAdminPayoutBalance, useAdminTaskFunds } from '../hooks/useAdmin'
+import { useAdminPayoutBalance, useAdminRevenueOverview, useAdminTaskFunds } from '../hooks/useAdmin'
 import { AdminTaskLedgerDetailModal } from './AdminTaskLedgerDetailModal'
 import { AdminPageBanner } from './AdminVisuals'
 
@@ -52,7 +53,7 @@ export function AdminMentoringFinancesPage() {
     }
   }
 
-  // Lấy danh sách Quỹ Task từ server
+  // Lấy danh sách Quỹ Task phân trang cho bảng
   const { data, isLoading, isError, error, refetch } = useAdminTaskFunds({
     keyword: keyword || undefined,
     status: statusFilter !== 'ALL' ? statusFilter : undefined,
@@ -60,6 +61,15 @@ export function AdminMentoringFinancesPage() {
     page,
     size: 10,
   })
+
+  // Lấy toàn bộ nhiệm vụ để tính tổng toàn hệ thống (không bị giới hạn theo 10 dòng/trang)
+  const { data: allTaskFundsData } = useAdminTaskFunds({
+    page: 0,
+    size: 1000,
+  })
+
+  // Số liệu quỹ đang quản lý (ký quỹ, chờ chi Mentor, chờ hoàn học viên) tích hợp từ tổng quan tài chính
+  const { data: fundOverview } = useAdminRevenueOverview()
 
   const payoutBalance = useAdminPayoutBalance()
 
@@ -120,11 +130,13 @@ export function AdminMentoringFinancesPage() {
   const totalElements = data?.totalElements || 0
   const totalPages = data?.totalPages || 0
 
-  // Tính tổng số liệu nhanh từ trang hiện tại
-  const pageTotalCollected = tasks.reduce((sum, t) => sum + (t.totalCollected || 0), 0)
-  const pageEscrowHolding = tasks.reduce((sum, t) => sum + (t.escrowHoldingAmount || 0), 0)
-  const pageTotalPayout = tasks.reduce((sum, t) => sum + (t.totalPayout || 0), 0)
-  const pageTotalRefund = tasks.reduce((sum, t) => sum + (t.totalRefund || 0), 0)
+  // Tính tổng toàn bộ nhiệm vụ trong hệ thống
+  const allTasks = allTaskFundsData?.content || tasks
+  const totalTaskCount = allTaskFundsData?.totalElements ?? totalElements
+  const grandTotalCollected = allTasks.reduce((sum, t) => sum + (t.totalCollected || 0), 0)
+  const grandEscrowHolding = allTasks.reduce((sum, t) => sum + (t.escrowHoldingAmount || 0), 0)
+  const grandTotalPayout = allTasks.reduce((sum, t) => sum + (t.totalPayout || 0), 0)
+  const grandTotalRefund = allTasks.reduce((sum, t) => sum + (t.totalRefund || 0), 0)
 
   const alertTasks = [...tasks]
     .filter((t) => t.hasFinanceAlert)
@@ -268,15 +280,47 @@ export function AdminMentoringFinancesPage() {
         </section>
       )}
 
-      {/* 2. Tổng tiền của các nhiệm vụ đang hiển thị (API chưa có tổng toàn hệ thống) */}
-      <section aria-label="Tổng tiền của các nhiệm vụ đang hiển thị" className="overflow-hidden rounded-2xl border border-border bg-surface">
-        <p className="px-4 pt-4 text-sm text-text-subtle">Tổng của {tasks.length} nhiệm vụ đang hiển thị</p>
+      {/* 2. Quỹ đang quản lý — không phải doanh thu (tích hợp lên Sổ quỹ ký quỹ) */}
+      <section aria-label="Quỹ đang quản lý" className="rounded-3xl border border-border bg-surface p-5">
+        <div className="flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#FFF4E0] text-[#C27C00]">
+            <ShieldCheck className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-bold text-text">Quỹ đang quản lý — không phải doanh thu</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-surface-2/60 px-4 py-3">
+                <p className="text-xs font-semibold text-text-subtle">Đang giữ ký quỹ</p>
+                <p className="mt-1 font-display text-lg font-bold tabular-nums text-text">
+                  {formatVnd(fundOverview?.escrowHolding ?? grandEscrowHolding)}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface-2/60 px-4 py-3">
+                <p className="text-xs font-semibold text-text-subtle">Chờ chi cho Mentor</p>
+                <p className="mt-1 font-display text-lg font-bold tabular-nums text-text">
+                  {formatVnd(fundOverview?.pendingMentorPayout ?? 0)}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface-2/60 px-4 py-3">
+                <p className="text-xs font-semibold text-text-subtle">Chờ hoàn học viên</p>
+                <p className="mt-1 font-display text-lg font-bold tabular-nums text-text">
+                  {formatVnd(fundOverview?.pendingStudentRefund ?? 0)}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Tổng tiền toàn bộ nhiệm vụ trong sổ quỹ Mentoring */}
+      <section aria-label="Tổng tiền toàn bộ nhiệm vụ" className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <p className="px-4 pt-4 text-sm text-text-subtle">Tổng toàn bộ {totalTaskCount} nhiệm vụ</p>
         <dl className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
           {([
-            { label: 'Đã thu ký quỹ', value: pageTotalCollected, icon: <Wallet /> },
-            { label: 'Đang giữ trong ký quỹ', value: pageEscrowHolding, icon: <Lock /> },
-            { label: 'Đã chi cho Mentor', value: pageTotalPayout, icon: <ArrowUpRight /> },
-            { label: 'Đã hoàn cho học viên', value: pageTotalRefund, icon: <Undo2 /> },
+            { label: 'Đã thu ký quỹ', value: grandTotalCollected, icon: <Wallet /> },
+            { label: 'Đang giữ trong ký quỹ', value: grandEscrowHolding, icon: <Lock /> },
+            { label: 'Đã chi cho Mentor', value: grandTotalPayout, icon: <ArrowUpRight /> },
+            { label: 'Đã hoàn cho học viên', value: grandTotalRefund, icon: <Undo2 /> },
           ] as const).map((item) => (
             <div key={item.label} className="flex min-w-0 items-center gap-3 px-4 py-4">
               <span className="shrink-0 text-text-subtle">{item.icon}</span>
