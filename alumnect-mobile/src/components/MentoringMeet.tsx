@@ -221,13 +221,6 @@ function MeetSessionCard({ session, taskId, result, onResult }: { session: MeetS
             {`Học viên ${session.menteeAttendedMinutes ?? 0} phút / Mentor ${session.mentorAttendedMinutes ?? 0} phút trên ${session.scheduledDurationMinutes} phút dự kiến`}
             {session.attendanceRatio != null ? ` (${Math.round(ratio)}%)` : ''}
           </Txt>
-          {session.attendanceWarningNote ? (
-            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start' }}>
-              <Info size={14} color="#D97706" />
-              <Txt size={12} style={{ flex: 1, color: '#D97706' }}>{session.attendanceWarningNote}</Txt>
-            </View>
-          ) : null}
-          <MatchNote method={session.attendanceMatchMethod} />
           {session.checkedAt ? <Txt size={11} style={{ color: colors.textTertiary }}>{`Đối soát lúc ${fmtDateTime(session.checkedAt)}`}</Txt> : null}
         </View>
       ) : null}
