@@ -53,4 +53,8 @@ public class MentoringDisputeContextResponse {
 
     /** Thông tin tài chính tạm giữ (Escrow Fund) */
     private BigDecimal totalEscrowAmount;
+
+    /** Các buổi học Google Meet của Task kèm kết quả đối soát điểm danh (luôn là danh sách, có thể rỗng) */
+    @Builder.Default
+    private List<MentoringMeetSessionSummaryResponse> meetSessions = new java.util.ArrayList<>();
 }

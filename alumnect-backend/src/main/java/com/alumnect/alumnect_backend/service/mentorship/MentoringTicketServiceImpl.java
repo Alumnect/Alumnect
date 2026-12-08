@@ -79,6 +79,10 @@ public class MentoringTicketServiceImpl implements MentoringTicketService {
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
     private final SimpMessagingTemplate messagingTemplate;
 
+    /** Dịch vụ buổi học Google Meet; nạp theo field (không vào constructor) để không ảnh hưởng chỗ khởi tạo thủ công, có thể null trong test. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MentoringMeetSessionService meetSessionService;
+
     private static final List<MentoringTicketStatus> ACTIVE_TICKET_STATUSES =
             List.of(MentoringTicketStatus.OPEN, MentoringTicketStatus.IN_REVIEW);
 
@@ -832,6 +836,7 @@ public class MentoringTicketServiceImpl implements MentoringTicketService {
                 .totalConfirmedLogs(totalConfirmedLogs)
                 .latestCompletionSubmission(latestCompletion)
                 .totalEscrowAmount(totalEscrowAmount)
+                .meetSessions(meetSessionService != null ? meetSessionService.getSessionSummaries(task.getId()) : java.util.Collections.emptyList())
                 .build();
     }
 

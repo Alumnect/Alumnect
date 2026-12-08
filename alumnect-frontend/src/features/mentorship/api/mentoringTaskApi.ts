@@ -2,6 +2,7 @@ import axios from 'axios'
 import http from '@/lib/http'
 import type { ApiResponse } from '@/features/auth/api/authApi'
 import type { PageResponse } from '../model/mentoringDealTypes'
+import type { MentoringAttachmentResponseData } from '../model/mentoringRequestTypes'
 import type {
   ConfirmWorkLogPayload,
   CreateTaskPaymentRequest,
@@ -36,6 +37,12 @@ import type {
   MentoringTaskReport,
   MentoringTicketMessage,
   CreateTicketMessagePayload,
+  MentoringTaskDocument,
+  CreateTaskDocumentPayload,
+  GoogleMeetStatus,
+  MentoringMeetSession,
+  CreateMeetSessionPayload,
+  MentoringMeetAttendanceResponse,
 } from '../model/mentoringTaskTypes'
 
 export interface PresignedUrlData {
@@ -235,6 +242,61 @@ export const mentoringTaskApi = {
       fileSize: file.size,
       mediaType,
     }
+  },
+
+  /**
+   * Danh sách tài liệu của Task (mới nhất trước) trong Mentoring Workspace.
+   */
+  getTaskDocuments: async (taskId: number): Promise<MentoringTaskDocument[]> => {
+    const res = await http.get<any, ApiResponse<MentoringTaskDocument[]>>(
+      `/mentoring/tasks/${taskId}/documents`
+    )
+    return res.data ?? []
+  },
+
+  /**
+   * Tài liệu ban đầu: tệp đính kèm của Request gốc, cả Học viên và Mentor của Task đều đọc được.
+   */
+  getTaskRequestAttachments: async (taskId: number): Promise<MentoringAttachmentResponseData[]> => {
+    const res = await http.get<any, ApiResponse<MentoringAttachmentResponseData[]>>(
+      `/mentoring/tasks/${taskId}/request-attachments`
+    )
+    return res.data ?? []
+  },
+
+  /**
+   * Thêm tài liệu (file đã upload hoặc link) vào Task. Không hỗ trợ xóa.
+   */
+  createTaskDocument: async (
+    taskId: number,
+    payload: CreateTaskDocumentPayload
+  ): Promise<MentoringTaskDocument> => {
+    const res = await http.post<any, ApiResponse<MentoringTaskDocument>>(
+      `/mentoring/tasks/${taskId}/documents`,
+      payload
+    )
+    return res.data
+  },
+
+  /**
+   * Upload tệp tài liệu Task qua Presigned URL (không giới hạn dung lượng phía FE), có callback tiến trình 0-100.
+   */
+  uploadTaskDocumentFile: async (
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<{ fileUrl: string; fileName: string; fileSize: number; fileType?: string }> => {
+    const contentType = file.type || 'application/octet-stream'
+    const presignedRes = await http.get<any, ApiResponse<PresignedUrlData>>('/files/presigned-url', {
+      params: { fileName: file.name, contentType, folder: 'mentoring_task_documents' },
+    })
+    const { uploadUrl, publicUrl } = presignedRes.data
+    await axios.put(uploadUrl, file, {
+      headers: { 'Content-Type': contentType },
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.round((e.loaded * 100) / e.total))
+      },
+    })
+    return { fileUrl: publicUrl, fileName: file.name, fileSize: file.size, fileType: file.type || undefined }
   },
 
   /**
@@ -560,5 +622,51 @@ export const mentoringTaskApi = {
     )
     return res.data
   },
-}
 
+  /* ---------------------------- Google Meet ---------------------------- */
+
+  /** Trạng thái liên kết Google của Mentor hiện tại */
+  getGoogleMeetStatus: async (): Promise<GoogleMeetStatus> => {
+    const res = await http.get<any, ApiResponse<GoogleMeetStatus>>('/mentoring/google-meet/status')
+    return res.data
+  },
+
+  /** Lấy URL OAuth của Google để chuyển hướng liên kết */
+  getGoogleMeetAuthUrl: async (): Promise<{ url: string }> => {
+    const res = await http.get<any, ApiResponse<{ url: string }>>('/mentoring/google-meet/auth-url')
+    return res.data
+  },
+
+  disconnectGoogleMeet: async (): Promise<void> => {
+    await http.delete<any, ApiResponse<unknown>>('/mentoring/google-meet/disconnect')
+  },
+
+  getTaskMeetSessions: async (taskId: number): Promise<MentoringMeetSession[]> => {
+    const res = await http.get<any, ApiResponse<MentoringMeetSession[]>>(`/mentoring/tasks/${taskId}/meet-sessions`)
+    return res.data ?? []
+  },
+
+  createMeetSession: async (taskId: number, payload: CreateMeetSessionPayload): Promise<MentoringMeetSession> => {
+    const res = await http.post<any, ApiResponse<MentoringMeetSession>>(
+      `/mentoring/tasks/${taskId}/meet-sessions`,
+      payload
+    )
+    return res.data
+  },
+
+  cancelMeetSession: async (sessionId: number): Promise<MentoringMeetSession> => {
+    const res = await http.post<any, ApiResponse<MentoringMeetSession>>(`/mentoring/meet-sessions/${sessionId}/cancel`)
+    return res.data
+  },
+
+  checkMeetAttendance: async (
+    sessionId: number,
+    conferenceRecordId?: string
+  ): Promise<MentoringMeetAttendanceResponse> => {
+    const res = await http.post<any, ApiResponse<MentoringMeetAttendanceResponse>>(
+      `/mentoring/meet-sessions/${sessionId}/check-attendance`,
+      conferenceRecordId ? { conferenceRecordId } : {}
+    )
+    return res.data
+  },
+}

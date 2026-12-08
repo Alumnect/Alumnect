@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { mentoringTaskApi } from '../api/mentoringTaskApi'
 import { DEAL_QUERY_KEYS } from './useMentoringDeals'
 import { MENTORING_CONVERSATION_QUERY_KEYS } from './useMentoringConversation'
+import type { MentoringAttachmentResponseData } from '../model/mentoringRequestTypes'
 import type { PageResponse } from '../model/mentoringDealTypes'
 import type {
   ConfirmWorkLogPayload,
@@ -17,6 +18,12 @@ import type {
   RejectWorkLogPayload,
   UpdateWorkLogPayload,
   MentoringTaskReport,
+  MentoringTaskDocument,
+  CreateTaskDocumentPayload,
+  GoogleMeetStatus,
+  MentoringMeetSession,
+  CreateMeetSessionPayload,
+  MentoringMeetAttendanceResponse,
 } from '../model/mentoringTaskTypes'
 
 export const TASK_QUERY_KEYS = {
@@ -32,7 +39,11 @@ export const TASK_QUERY_KEYS = {
     [...TASK_QUERY_KEYS.payments(), orderCode] as const,
   checkoutSession: (dealId?: number, amendmentId?: number) =>
     [...TASK_QUERY_KEYS.payments(), 'checkout', dealId, amendmentId ?? null] as const,
+  documents: (taskId?: number) => [...TASK_QUERY_KEYS.all, 'documents', taskId] as const,
+  requestAttachments: (taskId?: number) => [...TASK_QUERY_KEYS.all, 'requestAttachments', taskId] as const,
   report: (id?: number) => [...TASK_QUERY_KEYS.all, 'report', id] as const,
+  meetSessions: (taskId?: number) => [...TASK_QUERY_KEYS.all, 'meetSessions', taskId] as const,
+  googleMeet: () => [...TASK_QUERY_KEYS.all, 'googleMeet'] as const,
 }
 
 /**
@@ -252,5 +263,113 @@ export function useTaskReport(taskId?: number, enabled = true) {
     queryFn: () => mentoringTaskApi.getTaskReport(taskId!),
     enabled: typeof taskId === 'number' && taskId > 0 && enabled,
     staleTime: 30000,
+  })
+}
+
+/**
+ * Hook danh sách tài liệu của Task (Mentoring Workspace).
+ */
+export function useTaskDocuments(taskId?: number) {
+  const hasTask = typeof taskId === 'number' && taskId > 0
+  return useQuery<MentoringTaskDocument[], Error>({
+    queryKey: TASK_QUERY_KEYS.documents(taskId),
+    queryFn: () => mentoringTaskApi.getTaskDocuments(taskId!),
+    enabled: hasTask,
+  })
+}
+
+/**
+ * Hook thêm tài liệu (file/link) vào Task; invalidate danh sách sau khi tạo.
+ */
+export function useCreateTaskDocument(taskId?: number) {
+  const queryClient = useQueryClient()
+  return useMutation<MentoringTaskDocument, Error, CreateTaskDocumentPayload>({
+    mutationFn: (payload) => mentoringTaskApi.createTaskDocument(taskId!, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TASK_QUERY_KEYS.documents(taskId) })
+    },
+  })
+}
+
+/**
+ * Hook tài liệu ban đầu (đính kèm của Request gốc) theo Task.
+ */
+export function useTaskRequestAttachments(taskId?: number) {
+  return useQuery<MentoringAttachmentResponseData[], Error>({
+    queryKey: TASK_QUERY_KEYS.requestAttachments(taskId),
+    queryFn: () => mentoringTaskApi.getTaskRequestAttachments(taskId!),
+    enabled: typeof taskId === 'number' && taskId > 0,
+  })
+}
+
+/* ---------------------------- Google Meet ---------------------------- */
+
+/** Trạng thái liên kết Google Meet của Mentor hiện tại */
+export function useGoogleMeetStatus(enabled = true) {
+  return useQuery<GoogleMeetStatus, Error>({
+    queryKey: TASK_QUERY_KEYS.googleMeet(),
+    queryFn: () => mentoringTaskApi.getGoogleMeetStatus(),
+    enabled,
+    staleTime: 30 * 1000,
+    retry: false,
+  })
+}
+
+/** Lấy auth-url rồi chuyển hướng toàn trang sang Google để liên kết */
+export function useConnectGoogleMeet() {
+  return useMutation<{ url: string }, Error, void>({
+    mutationFn: () => mentoringTaskApi.getGoogleMeetAuthUrl(),
+    onSuccess: ({ url }) => {
+      if (url) window.location.href = url
+    },
+  })
+}
+
+export function useDisconnectGoogleMeet() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({
+    mutationFn: () => mentoringTaskApi.disconnectGoogleMeet(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TASK_QUERY_KEYS.googleMeet() }),
+  })
+}
+
+/** Danh sách buổi họp Google Meet của Task (mới nhất trước) */
+export function useTaskMeetSessions(taskId?: number, enabled = true) {
+  return useQuery<MentoringMeetSession[], Error>({
+    queryKey: TASK_QUERY_KEYS.meetSessions(taskId),
+    queryFn: () => mentoringTaskApi.getTaskMeetSessions(taskId!),
+    enabled: !!taskId && enabled,
+    retry: false,
+  })
+}
+
+export function useCreateMeetSession(taskId: number) {
+  const qc = useQueryClient()
+  return useMutation<MentoringMeetSession, Error, CreateMeetSessionPayload>({
+    mutationFn: (payload) => mentoringTaskApi.createMeetSession(taskId, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: TASK_QUERY_KEYS.meetSessions(taskId) })
+      // BE gửi tin hệ thống chứa link Meet vào chat nên làm mới hội thoại
+      qc.invalidateQueries({ queryKey: MENTORING_CONVERSATION_QUERY_KEYS.all })
+    },
+  })
+}
+
+export function useCancelMeetSession(taskId: number) {
+  const qc = useQueryClient()
+  return useMutation<MentoringMeetSession, Error, number>({
+    mutationFn: (sessionId) => mentoringTaskApi.cancelMeetSession(sessionId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: TASK_QUERY_KEYS.meetSessions(taskId) })
+      qc.invalidateQueries({ queryKey: MENTORING_CONVERSATION_QUERY_KEYS.all })
+    },
+  })
+}
+
+export function useCheckMeetAttendance(taskId: number) {
+  const qc = useQueryClient()
+  return useMutation<MentoringMeetAttendanceResponse, Error, { sessionId: number; conferenceRecordId?: string }>({
+    mutationFn: ({ sessionId, conferenceRecordId }) => mentoringTaskApi.checkMeetAttendance(sessionId, conferenceRecordId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TASK_QUERY_KEYS.meetSessions(taskId) }),
   })
 }

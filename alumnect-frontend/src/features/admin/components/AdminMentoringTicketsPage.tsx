@@ -28,6 +28,7 @@ import {
   type MentoringDisputeTicket,
   type MentoringDisputeEvidence,
   MentoringTicketDiscussionThread,
+  MentoringMeetAdminSection,
 } from '@/features/mentorship'
 import { AdminResolveTicketModal } from './AdminResolveTicketModal'
 import { cn } from '@/lib/utils'
@@ -1056,6 +1057,9 @@ export function AdminMentoringTicketsPage() {
                               </p>
                             )}
                           </div>
+
+                          {/* 3b. Buổi họp Google Meet & điểm danh (căn cứ phân xử) */}
+                          <MentoringMeetAdminSection sessions={disputeContext?.meetSessions} />
 
                           {/* 4. Lần submit deliverable nghiệm thu cuối cùng (nếu có) */}
                           {disputeContext?.latestCompletionSubmission && (

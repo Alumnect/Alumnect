@@ -50,6 +50,7 @@ public class Endpoints {
         "/api/v1/users/*/following",  // Lấy danh sách người đang theo dõi công khai (phân trang)
         "/api/v1/events/*/rsvp",      // Kiểm tra trạng thái đăng ký sự kiện công khai (UC25)
         "/api/v1/events/{eventId:\\d+}", // Xem chi tiết sự kiện công khai (UC25 - Guest xem được)
+        "/api/v1/mentoring/google-meet/callback", // Google redirect trình duyệt về sau khi Mentor cấp quyền (không có JWT; bảo vệ bằng state ký HMAC)
     };
 
 

@@ -86,6 +86,7 @@ export function MentoringActionCard({
   badge,
   children,
   actions,
+  stacked = false,
 }: {
   tone?: MentoringTone
   icon: ReactNode
@@ -93,10 +94,12 @@ export function MentoringActionCard({
   badge?: ReactNode
   children?: ReactNode
   actions?: ReactNode
+  /** Luôn xếp dọc (nội dung trên, nút dưới) cho khung hẹp như cột chat */
+  stacked?: boolean
 }) {
   const t = TONES[tone]
   return (
-    <div className={cn('flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between', t.card)}>
+    <div className={cn('flex flex-col gap-3 rounded-2xl border p-3.5', !stacked && 'sm:flex-row sm:items-center sm:justify-between', t.card)}>
       <div className="flex min-w-0 items-start gap-3">
         <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl [&>svg]:h-4.5 [&>svg]:w-4.5', t.icon)}>{icon}</span>
         <div className="min-w-0 space-y-1">
@@ -107,7 +110,7 @@ export function MentoringActionCard({
           {children && <div className="space-y-1 text-xs leading-relaxed text-text-muted">{children}</div>}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
+      {actions && <div className={cn('flex flex-wrap items-center gap-2', !stacked && 'shrink-0 sm:justify-end')}>{actions}</div>}
     </div>
   )
 }
