@@ -8,8 +8,6 @@ import {
   FileText,
   HandCoins,
   Search,
-  ShieldCheck,
-  WalletCards,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { SelectDropdown, toast } from '@/components/ui'
@@ -196,8 +194,8 @@ export function AdminRevenuePage() {
         }
       />
 
-      {/* 2. Số liệu doanh thu: tổng nổi bật trên nền xanh đậm + các nguồn */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr]">
+      {/* 2. Số liệu doanh thu: tổng nổi bật trên nền xanh đậm + doanh thu tháng này */}
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr]">
         <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-br from-[#1F2A44] to-[#2B3A5E] px-5 py-4 text-white">
           <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-[#F27024]/25 blur-xl" aria-hidden />
           <p className="relative text-[13px] text-[#B9C3DA]">Tổng doanh thu sở hữu · {PERIOD_LABELS[period].toLocaleLowerCase('vi')}</p>
@@ -208,7 +206,6 @@ export function AdminRevenuePage() {
           )}
           <p className="relative mt-0.5 text-xs text-[#B9C3DA]">{effectiveData.successfulTransactionCount ?? 0} khoản đã ghi nhận</p>
         </div>
-        <StatTile icon={<WalletCards />} tone="blue" label="Doanh thu gói Mentor" value={isLoading && !data ? '…' : formatVnd(effectiveData.subscriptionRevenue)} />
         <StatTile
           icon={growth >= 0 ? <ArrowUpRight /> : <ArrowDownRight />}
           tone={growth >= 0 ? 'green' : 'red'}
@@ -216,16 +213,6 @@ export function AdminRevenuePage() {
           value={isLoading && !data ? '…' : formatVnd(effectiveData.currentMonthRevenue)}
           hint={growth === 0 ? 'Không đổi so với tháng trước' : `${growth > 0 ? '+' : ''}${growth.toLocaleString('vi-VN')}% so với tháng trước`}
         />
-      </section>
-      <section className="rounded-3xl border border-border bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#FFF4E0] text-[#C27C00]"><ShieldCheck className="h-5 w-5" /></span>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-bold text-text">Quỹ đang quản lý — không phải doanh thu</h2>
-            
-            <div className="mt-3 grid gap-3 sm:grid-cols-3"><FundValue label="Đang giữ ký quỹ" value={effectiveData.escrowHolding} /><FundValue label="Chờ chi cho Mentor" value={effectiveData.pendingMentorPayout} /><FundValue label="Chờ hoàn học viên" value={effectiveData.pendingStudentRefund} /></div>
-          </div>
-        </div>
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.35fr_.65fr]">
@@ -270,6 +257,5 @@ export function AdminRevenuePage() {
   )
 }
 
-function FundValue({ label, value = 0 }: { label: string; value?: number }) { return <div className="rounded-2xl border border-border bg-surface-2/60 px-4 py-3"><p className="text-xs font-semibold text-text-subtle">{label}</p><p className="mt-1 font-display text-lg font-bold tabular-nums text-text">{formatVnd(value)}</p></div> }
 function BreakdownRow({ label, value, total, color }: { label: string; value: number; total: number; color: string }) { const percent = total ? Math.round(value / total * 100) : 0; return <div><div className="flex items-center justify-between text-xs"><span className="font-semibold text-text-muted">{label}</span><span className="font-bold">{percent}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2"><div className={`h-full rounded-full ${color}`} style={{ width: `${percent}%` }} /></div><p className="mt-1.5 text-right text-xs font-bold text-text-subtle">{formatVnd(value)}</p></div> }
 function TableSkeleton() { return <tr>{Array.from({ length: 5 }).map((_, index) => <td key={index} className="px-5 py-4"><div className="h-4 animate-pulse rounded bg-surface-2" /></td>)}</tr> }

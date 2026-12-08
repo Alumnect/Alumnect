@@ -21,6 +21,8 @@ import {
   Calendar,
   ArrowRight,
   FileCheck,
+  Activity,
+  Video,
 } from 'lucide-react'
 import { EmptyState, Pagination, Skeleton, SelectDropdown, toast, DialogFrame, FadeSwitch } from '@/components/ui'
 import { useAdminTickets, useAcceptAdminTicket, useAdminDisputeContext } from '../hooks/useAdmin'
@@ -68,7 +70,7 @@ export function AdminMentoringTicketsPage() {
 
   // State quản lý Modal xem chi tiết Ticket
   const [selectedTicket, setSelectedTicket] = useState<MentoringDisputeTicket | null>(null)
-  const [activeModalTab, setActiveModalTab] = useState<'evidence' | 'context' | 'ticket' | 'discussion'>('evidence')
+  const [activeModalTab, setActiveModalTab] = useState<'evidence' | 'context' | 'ticket' | 'discussion' | 'activity'>('evidence')
   const [evidencePartyFilter, setEvidencePartyFilter] = useState<'ALL' | 'STUDENT' | 'MENTOR'>('ALL')
   const [previewImage, setPreviewImage] = useState<string | null>(null)
 
@@ -78,6 +80,154 @@ export function AdminMentoringTicketsPage() {
 
   // Hook tra cứu toàn bộ bằng chứng và bối cảnh Task (UC118)
   const { data: disputeContext, isLoading: isLoadingContext } = useAdminDisputeContext(selectedTicket?.id ?? null)
+
+  // Tổng hợp Log hoạt động theo dòng thời gian (mới nhất trước) từ dữ liệu thật của Task & Ticket
+  const activityLogs = useMemo(() => {
+    if (!selectedTicket) return []
+    type LogEntry = {
+      key: string
+      at: number
+      time: string
+      title: string
+      detail?: string
+      actor?: string
+      tone: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+      kind: 'deal' | 'extension' | 'worklog' | 'meet' | 'completion' | 'evidence' | 'ticket'
+    }
+    const items: LogEntry[] = []
+    const push = (
+      key: string,
+      iso: string | null | undefined,
+      title: string,
+      tone: LogEntry['tone'],
+      kind: LogEntry['kind'],
+      detail?: string,
+      actor?: string
+    ) => {
+      if (!iso) return
+      const ms = new Date(iso).getTime()
+      items.push({
+        key,
+        at: Number.isFinite(ms) ? ms : 0,
+        time: iso,
+        title,
+        detail,
+        actor,
+        tone,
+        kind,
+      })
+    }
+
+    if (disputeContext?.dealConfirmedAt) {
+      push(
+        'deal-confirmed',
+        disputeContext.dealConfirmedAt,
+        `Chốt thỏa thuận Deal #${disputeContext.dealId ?? selectedTicket.taskId}`,
+        'info',
+        'deal',
+        disputeContext.dealPrice != null ? `Giá thỏa thuận: ${Number(disputeContext.dealPrice).toLocaleString('vi-VN')} ₫` : undefined
+      )
+    }
+
+    if (disputeContext?.startedAt && disputeContext.startedAt !== disputeContext.dealConfirmedAt) {
+      push(
+        'task-started',
+        disputeContext.startedAt,
+        'Kích hoạt & bắt đầu thực hiện nhiệm vụ',
+        'primary',
+        'deal',
+        disputeContext.originalDeadline ? `Hạn gốc: ${new Date(disputeContext.originalDeadline).toLocaleString('vi-VN')}` : undefined
+      )
+    }
+
+    ;(disputeContext?.extensionHistory ?? []).forEach((ext) => {
+      const statusText =
+        ext.status === 'CONFIRMED' ? 'Đã chấp nhận' : ext.status === 'REJECTED' ? 'Bị từ chối' : 'Chờ phản hồi'
+      push(
+        `ext-${ext.id}`,
+        ext.createdAt,
+        `Yêu cầu gia hạn deadline (${statusText})`,
+        ext.status === 'CONFIRMED' ? 'success' : ext.status === 'REJECTED' ? 'danger' : 'warning',
+        'extension',
+        ext.reason ? `Lý do: ${ext.reason}` : undefined,
+        ext.createdByName ? `${ext.createdByName}${ext.createdByRole ? ` · ${ext.createdByRole}` : ''}` : undefined
+      )
+    })
+
+    ;(disputeContext?.confirmedWorkLogs ?? []).forEach((wl) => {
+      push(
+        `wl-${wl.id}`,
+        wl.confirmedAt || wl.createdAt || wl.logDate,
+        'Nhật ký công việc được nghiệm thu',
+        'success',
+        'worklog',
+        wl.description || wl.workCompleted || undefined,
+        wl.mentorName || undefined
+      )
+    })
+
+    ;(disputeContext?.meetSessions ?? []).forEach((s) => {
+      push(
+        `meet-${s.id}`,
+        s.checkedAt || s.scheduledStartTime,
+        `Buổi họp Google Meet: ${s.title}`,
+        s.attendanceStatus === 'VERIFIED_PASS' ? 'success' : s.attendanceStatus === 'NO_SHOW' ? 'danger' : 'info',
+        'meet',
+        `Thời lượng dự kiến: ${s.scheduledDurationMinutes} phút · Học viên ${s.menteeAttendedMinutes ?? 0}p / Mentor ${s.mentorAttendedMinutes ?? 0}p`
+      )
+    })
+
+    if (disputeContext?.latestCompletionSubmission) {
+      const c = disputeContext.latestCompletionSubmission
+      push(
+        `comp-${c.id}`,
+        c.createdAt,
+        `Nộp kết quả nghiệm thu hoàn thành (${c.status})`,
+        c.status === 'CONFIRMED' ? 'success' : c.status === 'REJECTED' ? 'danger' : 'warning',
+        'completion',
+        c.finalSummary || undefined
+      )
+    }
+
+    const allEvidences =
+      disputeContext?.evidences && disputeContext.evidences.length > 0
+        ? disputeContext.evidences
+        : selectedTicket.evidences ?? []
+    allEvidences.forEach((ev) => {
+      push(
+        `ev-${ev.id}`,
+        ev.createdAt,
+        `Bổ sung bằng chứng: ${ev.title || ev.fileName || 'Tệp đính kèm'}`,
+        'neutral',
+        'evidence',
+        ev.description || undefined,
+        ev.uploadedByName ? `${ev.uploadedByName}${ev.uploadedByRole ? ` · ${ev.uploadedByRole}` : ''}` : undefined
+      )
+    })
+
+    push(
+      `ticket-open-${selectedTicket.id}`,
+      selectedTicket.createdAt,
+      `Khởi tạo vé ${selectedTicket.ticketCode} (${selectedTicket.ticketType === 'DISPUTE' ? 'Khiếu nại / Tranh chấp' : 'Thỏa thuận dừng'})`,
+      'danger',
+      'ticket',
+      selectedTicket.reasonSummary || selectedTicket.reasonCategory || undefined,
+      selectedTicket.createdByName || undefined
+    )
+
+    if (selectedTicket.resolvedAt) {
+      push(
+        `ticket-resolved-${selectedTicket.id}`,
+        selectedTicket.resolvedAt,
+        `Ban Quản Trị ban hành phán quyết (${selectedTicket.status})`,
+        'success',
+        'ticket',
+        selectedTicket.resolutionNote || undefined
+      )
+    }
+
+    return items.sort((a, b) => b.at - a.at)
+  }, [selectedTicket, disputeContext])
 
   // Mutation tiếp nhận xử lý Ticket (UC117)
   const acceptTicketMutation = useAcceptAdminTicket()
@@ -605,12 +755,12 @@ export function AdminMentoringTicketsPage() {
             </div>
 
             {/* Tabs Navigation (UC118) */}
-            <div className="flex items-center gap-1 border-b border-border -mb-3 mt-4 pt-1">
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border -mb-3 mt-4 pt-1">
               <button
                 type="button"
                 onClick={() => setActiveModalTab('evidence')}
                 className={cn(
-                  'flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
+                  'flex shrink-0 items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
                   activeModalTab === 'evidence'
                     ? 'border-primary-solid text-primary-solid font-bold'
                     : 'border-transparent text-text-subtle hover:text-text'
@@ -627,7 +777,7 @@ export function AdminMentoringTicketsPage() {
                 type="button"
                 onClick={() => setActiveModalTab('context')}
                 className={cn(
-                  'flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
+                  'flex shrink-0 items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
                   activeModalTab === 'context'
                     ? 'border-primary-solid text-primary-solid font-bold'
                     : 'border-transparent text-text-subtle hover:text-text'
@@ -646,7 +796,7 @@ export function AdminMentoringTicketsPage() {
                 type="button"
                 onClick={() => setActiveModalTab('ticket')}
                 className={cn(
-                  'flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
+                  'flex shrink-0 items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
                   activeModalTab === 'ticket'
                     ? 'border-primary-solid text-primary-solid font-bold'
                     : 'border-transparent text-text-subtle hover:text-text'
@@ -660,7 +810,7 @@ export function AdminMentoringTicketsPage() {
                 type="button"
                 onClick={() => setActiveModalTab('discussion')}
                 className={cn(
-                  'flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
+                  'flex shrink-0 items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
                   activeModalTab === 'discussion'
                     ? 'border-primary-solid text-primary-solid font-bold'
                     : 'border-transparent text-text-subtle hover:text-text'
@@ -668,6 +818,23 @@ export function AdminMentoringTicketsPage() {
               >
                 <MessageSquare size={14} />
                 <span>Trao đổi & Hòa giải</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveModalTab('activity')}
+                className={cn(
+                  'flex shrink-0 items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer select-none',
+                  activeModalTab === 'activity'
+                    ? 'border-primary-solid text-primary-solid font-bold'
+                    : 'border-transparent text-text-subtle hover:text-text'
+                )}
+              >
+                <Activity size={14} />
+                <span>Log hoạt động</span>
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-xs font-bold bg-surface-2 text-text-muted">
+                  {activityLogs.length}
+                </span>
               </button>
             </div>
           </div>
@@ -969,10 +1136,10 @@ export function AdminMentoringTicketsPage() {
                                   {disputeContext.extensionHistory.map((ext) => (
                                     <div
                                       key={ext.id}
-                                      className="p-3 bg-surface-2 rounded-xl border border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                      className="p-3 bg-surface-2 rounded-xl border border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                                     >
-                                      <div>
-                                        <div className="flex items-center gap-2">
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
                                           <span className="font-bold text-text">{ext.createdByName}</span>
                                           {ext.createdByRole && (
                                             <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-surface-3 text-text-muted">
@@ -981,15 +1148,15 @@ export function AdminMentoringTicketsPage() {
                                           )}
                                           <span className="text-text-subtle tabular-nums">• {formatDate(ext.createdAt)}</span>
                                         </div>
-                                        {ext.reason && <p className="text-text-muted mt-1">Lý do: {ext.reason}</p>}
+                                        {ext.reason && <p className="text-text-muted mt-1 break-words">Lý do: {ext.reason}</p>}
                                         <div className="flex items-center gap-1.5 text-text-subtle mt-1 font-mono text-xs tabular-nums">
                                           <span>{formatDate(ext.currentDeadline)}</span>
-                                          <ArrowRight size={11} className="text-text-subtle" />
+                                          <ArrowRight size={11} className="text-text-subtle shrink-0" />
                                           <span className="text-info font-bold">{formatDate(ext.proposedDeadline)}</span>
                                         </div>
                                       </div>
-                                      <div>
-                                        <span className={`px-2 py-0.5 rounded-md text-xs font-bold border ${
+                                      <div className="shrink-0 self-start sm:self-center">
+                                        <span className={`inline-flex shrink-0 items-center whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-bold border ${
                                           ext.status === 'CONFIRMED'
                                             ? 'bg-success-soft text-success border-success-border'
                                             : ext.status === 'REJECTED'
@@ -1141,6 +1308,92 @@ export function AdminMentoringTicketsPage() {
                         mentorName={selectedTicket.mentor?.fullName || selectedTicket.mentorName}
                         totalAmount={selectedTicket.totalAmount}
                       />
+                    </div>
+                  )}
+
+                  {/* TAB 5: LOG HOẠT ĐỘNG */}
+                  {activeModalTab === 'activity' && (
+                    <div className="bg-surface rounded-2xl border border-border p-5 shadow-2xs space-y-4">
+                      <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+                        <h4 className="flex items-center gap-2 text-xs font-bold text-primary-solid uppercase tracking-wide">
+                          <Activity size={14} />
+                          Nhật ký hoạt động toàn trình của Task &amp; Khiếu nại ({activityLogs.length})
+                        </h4>
+                        <span className="text-xs text-text-subtle">Sắp xếp mới nhất trước</span>
+                      </div>
+
+                      {isLoadingContext && activityLogs.length === 0 ? (
+                        <div className="space-y-3 py-4">
+                          <Skeleton className="h-14 w-full rounded-xl" />
+                          <Skeleton className="h-14 w-full rounded-xl" />
+                          <Skeleton className="h-14 w-full rounded-xl" />
+                        </div>
+                      ) : activityLogs.length === 0 ? (
+                        <p className="text-xs text-text-subtle italic p-4 rounded-xl bg-surface-2 border border-border text-center">
+                          Chưa có log hoạt động nào được ghi nhận.
+                        </p>
+                      ) : (
+                        <ol className="relative border-l border-border ml-3 space-y-4">
+                          {activityLogs.map((log) => {
+                            const dotCls =
+                              log.tone === 'success'
+                                ? 'bg-success-soft text-success border-success-border'
+                                : log.tone === 'danger'
+                                ? 'bg-danger-soft text-danger border-danger-border'
+                                : log.tone === 'warning'
+                                ? 'bg-warning-soft text-warning border-warning-border'
+                                : log.tone === 'info'
+                                ? 'bg-info-soft text-info border-info-border'
+                                : log.tone === 'primary'
+                                ? 'bg-primary-soft text-primary-solid border-primary-soft-border'
+                                : 'bg-surface-2 text-text-muted border-border'
+                            const icon =
+                              log.kind === 'meet' ? (
+                                <Video size={12} />
+                              ) : log.kind === 'extension' ? (
+                                <Calendar size={12} />
+                              ) : log.kind === 'worklog' ? (
+                                <CheckCircle2 size={12} />
+                              ) : log.kind === 'completion' ? (
+                                <FileCheck size={12} />
+                              ) : log.kind === 'evidence' ? (
+                                <FileText size={12} />
+                              ) : log.kind === 'ticket' ? (
+                                <AlertTriangle size={12} />
+                              ) : (
+                                <Layers size={12} />
+                              )
+                            return (
+                              <li key={log.key} className="ml-5">
+                                <span
+                                  className={cn(
+                                    'absolute -left-3 flex h-6 w-6 items-center justify-center rounded-full border shadow-2xs',
+                                    dotCls
+                                  )}
+                                >
+                                  {icon}
+                                </span>
+                                <div className="rounded-xl border border-border bg-surface-2/60 p-3 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-bold text-text">{log.title}</span>
+                                    <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-text-subtle tabular-nums">
+                                      {formatDate(log.time)}
+                                    </span>
+                                  </div>
+                                  {log.actor && (
+                                    <p className="mt-0.5 text-[11px] font-semibold text-text-muted">Thực hiện: {log.actor}</p>
+                                  )}
+                                  {log.detail && (
+                                    <p className="mt-1.5 text-text-muted leading-relaxed whitespace-pre-wrap break-words">
+                                      {log.detail}
+                                    </p>
+                                  )}
+                                </div>
+                              </li>
+                            )
+                          })}
+                        </ol>
+                      )}
                     </div>
                   )}
                 </FadeSwitch>
