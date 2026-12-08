@@ -335,13 +335,6 @@ function MeetSessionCard({
             })}
             {session.attendanceRatio != null && <b className="ml-1 tabular-nums"> ({Math.round(ratio)}%)</b>}
           </p>
-          {session.attendanceWarningNote && (
-            <p className="flex items-start gap-1.5 text-xs text-warning">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              {session.attendanceWarningNote}
-            </p>
-          )}
-          <MeetMatchMethodNote method={session.attendanceMatchMethod} />
           {session.checkedAt && <p className="text-[11px] text-text-subtle">{t('mentoring.meetCheckedAt', { time: fmtDateTime(session.checkedAt) })}</p>}
         </div>
       )}
@@ -559,13 +552,6 @@ export function MentoringMeetAdminSection({ sessions }: { sessions?: MentoringDi
                 })}
                 {s.attendanceRatio != null && <b className="ml-1 tabular-nums"> ({Math.round(ratio)}%)</b>}
               </p>
-              {s.attendanceWarningNote && (
-                <p className="flex items-start gap-1.5 text-warning">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  {s.attendanceWarningNote}
-                </p>
-              )}
-              <MeetMatchMethodNote method={s.matchMethod} />
             </div>
           )
         })}
