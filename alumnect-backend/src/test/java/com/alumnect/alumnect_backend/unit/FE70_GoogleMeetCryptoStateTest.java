@@ -38,7 +38,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID01: Mã hóa rồi giải mã trả về đúng bản gốc, định dạng iv:cipher")
+    @DisplayName("UTCID32: Mã hóa rồi giải mã trả về đúng bản gốc, định dạng iv:cipher")
     void roundTrip() {
         String enc = cipher.encrypt("1//refresh-token-abc");
         assertThat(enc).contains(":").doesNotContain("refresh-token-abc");
@@ -46,7 +46,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID02: Mỗi lần mã hóa dùng IV khác nhau")
+    @DisplayName("UTCID33: Mỗi lần mã hóa dùng IV khác nhau")
     void ivDiffers() {
         String a = cipher.encrypt("same");
         String b = cipher.encrypt("same");
@@ -55,7 +55,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID03: Giải mã bằng khóa sai thì lỗi")
+    @DisplayName("UTCID34: Giải mã bằng khóa sai thì lỗi")
     void wrongKey() {
         String enc = cipher.encrypt("secret-token");
         props.getMeet().setTokenEncryptionKey(KEY_B);
@@ -63,7 +63,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID04: Khóa không đủ 32 byte hoặc dữ liệu hỏng thì lỗi")
+    @DisplayName("UTCID35: Khóa không đủ 32 byte hoặc dữ liệu hỏng thì lỗi")
     void invalidKeyOrData() {
         props.getMeet().setTokenEncryptionKey(Base64.getEncoder().encodeToString("short".getBytes(StandardCharsets.UTF_8)));
         assertThatThrownBy(() -> cipher.encrypt("x")).isInstanceOf(IllegalStateException.class);
@@ -72,7 +72,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID05: isConfigured chỉ true khi đủ client-id, secret và khóa mã hóa")
+    @DisplayName("UTCID36: isConfigured chỉ true khi đủ client-id, secret và khóa mã hóa")
     void isConfigured() {
         assertThat(props.isConfigured()).isTrue();
         props.setClientSecret("");
@@ -83,7 +83,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID06: State đúng chữ ký và còn hạn được chấp nhận")
+    @DisplayName("UTCID37: State đúng chữ ký và còn hạn được chấp nhận")
     void stateValid() {
         String state = signer.sign(11L, 22L);
         var payload = signer.verify(state);
@@ -93,7 +93,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID07: State sai chữ ký (bị sửa payload hoặc đổi khóa) bị từ chối")
+    @DisplayName("UTCID38: State sai chữ ký (bị sửa payload hoặc đổi khóa) bị từ chối")
     void stateTampered() {
         String state = signer.sign(11L, 22L);
         String[] parts = state.split("\\.");
@@ -106,7 +106,7 @@ class FE70_GoogleMeetCryptoStateTest {
     }
 
     @Test
-    @DisplayName("UTCID08: State hết hạn hoặc rỗng bị từ chối")
+    @DisplayName("UTCID39: State hết hạn hoặc rỗng bị từ chối")
     void stateExpired() {
         String expired = signer.sign(1L, 2L, Instant.now().minusSeconds(5));
         assertThat(signer.verify(expired)).isEmpty();
