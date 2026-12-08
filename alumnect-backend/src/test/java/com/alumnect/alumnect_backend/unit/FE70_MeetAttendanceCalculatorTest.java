@@ -47,21 +47,21 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID01: Gộp khoảng thời gian chồng lấn không bị tính trùng")
+    @DisplayName("UTCID21: Gộp khoảng thời gian chồng lấn không bị tính trùng")
     void mergeOverlap() {
         int minutes = MeetAttendanceCalculator.mergedMinutes(List.of(iv(0, 30), iv(20, 50), iv(60, 70)), at(0), at(120));
         assertThat(minutes).isEqualTo(60);
     }
 
     @Test
-    @DisplayName("UTCID02: Rời rồi vào lại chỉ cộng thời gian thực sự ở trong phòng")
+    @DisplayName("UTCID22: Rời rồi vào lại chỉ cộng thời gian thực sự ở trong phòng")
     void rejoin() {
         int minutes = MeetAttendanceCalculator.mergedMinutes(List.of(iv(0, 20), iv(30, 50)), at(0), at(60));
         assertThat(minutes).isEqualTo(40);
     }
 
     @Test
-    @DisplayName("UTCID03: Giới hạn trong cửa sổ họp, endTime trống tính tới hết cửa sổ, làm tròn xuống")
+    @DisplayName("UTCID23: Giới hạn trong cửa sổ họp, endTime trống tính tới hết cửa sổ, làm tròn xuống")
     void clipAndOpenEnd() {
         assertThat(MeetAttendanceCalculator.mergedMinutes(List.of(iv(-10, 30)), at(0), at(60))).isEqualTo(30);
         assertThat(MeetAttendanceCalculator.mergedMinutes(List.of(new SessionInterval(at(40), null)), at(0), at(60))).isEqualTo(20);
@@ -70,7 +70,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID04: Không ai ngoài Mentor -> NO_SHOW")
+    @DisplayName("UTCID24: Không ai ngoài Mentor -> NO_SHOW")
     void noShow() {
         Result r = evaluate(List.of(signedIn("Trần Mentor", MENTOR_GID, iv(0, 60))), 60);
         assertThat(r.status()).isEqualTo(MentoringMeetAttendanceStatus.NO_SHOW);
@@ -79,7 +79,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID05: 79% -> LOW_ATTENDANCE_WARNING, kèm ghi chú chi tiết")
+    @DisplayName("UTCID25: 79% -> LOW_ATTENDANCE_WARNING, kèm ghi chú chi tiết")
     void lowAttendance79() {
         Result r = evaluate(List.of(
                 signedIn("Trần Mentor", MENTOR_GID, iv(0, 100)),
@@ -91,7 +91,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID06: 80% -> VERIFIED_PASS; tối đa 100%")
+    @DisplayName("UTCID26: 80% -> VERIFIED_PASS; tối đa 100%")
     void pass80() {
         Result r = evaluate(List.of(
                 signedIn("Trần Mentor", MENTOR_GID, iv(0, 100)),
@@ -106,7 +106,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID07: Mentor được nhận diện theo mã Google dù tên hiển thị khác")
+    @DisplayName("UTCID27: Mentor được nhận diện theo mã Google dù tên hiển thị khác")
     void mentorByGoogleId() {
         Result r = evaluate(List.of(
                 signedIn("Biệt danh lạ", MENTOR_GID, iv(0, 60)),
@@ -118,7 +118,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID08: Khớp tên không dấu, không phân biệt hoa thường và thứ tự từ")
+    @DisplayName("UTCID28: Khớp tên không dấu, không phân biệt hoa thường và thứ tự từ")
     void displayNameNormalization() {
         assertThat(MeetAttendanceCalculator.normalizeName("  Nguyễn  Đức ")).isEqualTo("nguyen duc");
         Result r = evaluate(List.of(
@@ -128,7 +128,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID09: Chỉ còn một người ẩn danh khác tên -> ANONYMOUS_FALLBACK, ghi chú độ tin cậy thấp")
+    @DisplayName("UTCID29: Chỉ còn một người ẩn danh khác tên -> ANONYMOUS_FALLBACK, ghi chú độ tin cậy thấp")
     void anonymousFallback() {
         Result r = evaluate(List.of(
                 signedIn("Trần Mentor", MENTOR_GID, iv(0, 60)),
@@ -140,7 +140,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID10: Nhiều người không xác định -> không đoán, cảnh báo xem xét thủ công")
+    @DisplayName("UTCID30: Nhiều người không xác định -> không đoán, cảnh báo xem xét thủ công")
     void ambiguous() {
         Result r = evaluate(List.of(
                 signedIn("Trần Mentor", MENTOR_GID, iv(0, 60)),
@@ -153,7 +153,7 @@ class FE70_MeetAttendanceCalculatorTest {
     }
 
     @Test
-    @DisplayName("UTCID11: Học viên vào-ra nhiều lần trên nhiều thiết bị được gộp một lần")
+    @DisplayName("UTCID31: Học viên vào-ra nhiều lần trên nhiều thiết bị được gộp một lần")
     void multiDeviceMerged() {
         Result r = evaluate(List.of(
                 signedIn("Trần Mentor", MENTOR_GID, iv(0, 60)),
