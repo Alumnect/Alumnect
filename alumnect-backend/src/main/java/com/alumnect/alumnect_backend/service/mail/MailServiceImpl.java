@@ -164,4 +164,66 @@ public class MailServiceImpl implements MailService {
             System.out.println("====================================================================");
         }
     }
+
+    /**
+     * Gửi email thông báo buổi học Google Meet mới. Lỗi gửi chỉ được ghi log (không ảnh hưởng nghiệp vụ chính).
+     */
+    @Override
+    @Async
+    public void sendMentoringMeetSessionEmail(String toEmail, String studentName, String mentorName, String taskTitle,
+                                              String meetingUri, java.time.Instant scheduledStartTime, Integer durationMinutes) {
+        String subject = "Buổi học trực tuyến Google Meet mới - " + taskTitle;
+        String when = java.time.format.DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy")
+                .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(scheduledStartTime);
+        String htmlContent = "<div style=\"font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; padding: 40px 10px; margin: 0;\">"
+                + "  <div style=\"max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);\">"
+                + "    <div style=\"background: linear-gradient(135deg, #1e3a8a 0%, #f97316 100%); padding: 30px; text-align: center;\">"
+                + "      <h1 style=\"color: #ffffff; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: 1px;\">AlumNect</h1>"
+                + "      <p style=\"color: #e0f2fe; margin: 5px 0 0 0; font-size: 14px;\">Mạng lưới kết nối cựu sinh viên FPT</p>"
+                + "    </div>"
+                + "    <div style=\"padding: 40px 30px; color: #334155; line-height: 1.6;\">"
+                + "      <h3 style=\"color: #1e3a8a; margin-top: 0; font-size: 20px;\">Xin chào " + escapeHtml(studentName) + ",</h3>"
+                + "      <p style=\"font-size: 16px;\">Mentor <strong>" + escapeHtml(mentorName) + "</strong> vừa tạo một buổi học trực tuyến cho Task <strong>" + escapeHtml(taskTitle) + "</strong>.</p>"
+                + "      <p style=\"font-size: 16px;\">Thời gian: <strong>" + when + "</strong> (" + (durationMinutes != null ? durationMinutes : 60) + " phút)</p>"
+                + "      <div style=\"text-align: center; margin: 35px 0;\">"
+                + "        <a href=\"" + escapeHtml(meetingUri) + "\" style=\"display: inline-block; background-color: #f97316; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-size: 16px; font-weight: 700;\">Tham gia Google Meet</a>"
+                + "      </div>"
+                + "      <p style=\"font-size: 14px; color: #64748b; border-left: 3px solid #f97316; padding-left: 10px;\">"
+                + "        <strong>Lưu ý:</strong> Hãy vào phòng đúng giờ bằng tên thật của bạn để hệ thống ghi nhận điểm danh chính xác."
+                + "      </p>"
+                + "    </div>"
+                + "    <div style=\"background-color: #f8fafc; padding: 25px 30px; text-align: center; font-size: 13px; color: #94a3b8; border-top: 1px solid #e2e8f0;\">"
+                + "      <p style=\"margin: 0;\">Trân trọng,</p>"
+                + "      <p style=\"margin: 5px 0 15px 0; font-weight: bold; color: #475569;\">Đội ngũ vận hành AlumNect</p>"
+                + "      <p style=\"margin: 0; font-size: 11px;\">Đây là email tự động từ hệ thống AlumNect. Vui lòng không trả lời email này.</p>"
+                + "    </div>"
+                + "  </div>"
+                + "</div>";
+        try {
+            if (mailSender == null) {
+                log.warn("Chưa cấu hình SMTP, bỏ qua email buổi học Meet tới: {}", toEmail);
+                return;
+            }
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            if (fromEmail != null && !fromEmail.isBlank()) {
+                helper.setFrom(fromEmail, (fromName != null && !fromName.isBlank()) ? fromName : "AlumNect");
+            }
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
+            helper.setText(htmlContent, true);
+            mailSender.send(message);
+            log.info("Gửi email buổi học Google Meet thành công tới: {}", toEmail);
+        } catch (Exception e) {
+            log.error("Gửi email buổi học Google Meet thất bại tới {}: {}", toEmail, e.getMessage());
+        }
+    }
+
+    /** Thoát ký tự HTML cơ bản cho dữ liệu người dùng nhập. */
+    private static String escapeHtml(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
 }

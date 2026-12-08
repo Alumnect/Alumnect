@@ -6,6 +6,7 @@ import { useMentorStatus } from '../hooks/useMentorStatus'
 import { MentorStatusHero } from './MentorStatusHero'
 import { MentorRequirementChecklist } from './MentorRequirementChecklist'
 import { MentorSubscriptionSummaryCard } from './MentorSubscriptionSummaryCard'
+import { MentorGoogleMeetCard } from './MentorGoogleMeetCard'
 
 /**
  * Màn hình Dashboard tổng hợp trạng thái Mentor & Subscription (UC94).
@@ -80,6 +81,9 @@ export function MentorStatusDashboard() {
 
       {/* 3. Checklist Điều Kiện Hồ Sơ Cố Vấn */}
       <MentorRequirementChecklist status={status} />
+
+      {/* 4. Liên kết Google Meet để tạo phòng họp trong Mentoring Workspace */}
+      {status.hasMentorProfile && <MentorGoogleMeetCard canConnect={status.mentorStatus === 'ACTIVE'} />}
     </div>
   )
 }

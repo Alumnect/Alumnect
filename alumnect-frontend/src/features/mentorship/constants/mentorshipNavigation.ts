@@ -9,7 +9,7 @@ import {
   Handshake,
   Inbox,
   LayoutDashboard,
-  MessageCircle,
+  FolderKanban,
   PlusCircle,
   RotateCcw,
   Search,
@@ -114,7 +114,7 @@ export const MENTORSHIP_NAVIGATION: MentorshipNavigationSection[] = [
         label: 'Tin nhắn',
         to: '/app/mentoring/messages',
         activePaths: ['/app/mentoring/messages', '/app/mentoring/chats'],
-        icon: MessageCircle,
+        icon: FolderKanban,
         audience: 'common',
       },
       {

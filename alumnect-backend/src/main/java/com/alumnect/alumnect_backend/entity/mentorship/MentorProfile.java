@@ -97,6 +97,22 @@ public class MentorProfile {
     @Builder.Default
     private Integer reviewCount = 0;
 
+    /** Refresh token Google Meet của Mentor, đã MÃ HÓA AES-256-GCM (định dạng "iv:cipher" base64). Tuyệt đối không đưa vào response. */
+    @Column(name = "google_meet_refresh_token", columnDefinition = "TEXT")
+    private String googleMeetRefreshToken;
+
+    /** Email tài khoản Google đã liên kết để tạo phòng Meet */
+    @Column(name = "google_meet_email", length = 255)
+    private String googleMeetEmail;
+
+    /** Mã tài khoản Google (claim sub) - dùng khớp participant Meet dạng users/{id} */
+    @Column(name = "google_meet_user_id", length = 64)
+    private String googleMeetUserId;
+
+    /** Thời điểm Mentor liên kết Google Meet */
+    @Column(name = "google_meet_connected_at")
+    private Instant googleMeetConnectedAt;
+
     /** Danh sách lĩnh vực hỗ trợ chuẩn liên kết với industries */
     @OneToMany(mappedBy = "mentorProfile", fetch = FetchType.LAZY)
     @Builder.Default

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -8,6 +8,7 @@ import { MentoringStatusStrip } from './MentoringUi'
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -21,6 +22,8 @@ import {
   Loader2,
   MessagesSquare,
   MoreHorizontal,
+  PanelRightClose,
+  PanelRightOpen,
   RefreshCw,
   ThumbsUp,
 } from 'lucide-react'
@@ -48,6 +51,7 @@ import { MentoringAdjustmentTicketEmbed } from './MentoringAdjustmentTicketEmbed
 import { parseAdjustmentMessage } from '../model/mentoringAdjustmentTypes'
 import { MentoringTicketDetailModal, type MentoringTicketData } from './MentoringTicketDetailModal'
 import { MentoringTaskResolutionBanner } from './MentoringTaskResolutionBanner'
+import { MentoringTaskWorkspacePanel, type MentoringWorkspaceTab } from './MentoringTaskWorkspacePanel'
 import { MentoringDeadlineExtensionModal } from './MentoringDeadlineExtensionModal'
 import { MentoringTaskAmendmentModal } from './MentoringTaskAmendmentModal'
 import { MentoringSettlementProposalModal } from './MentoringSettlementProposalModal'
@@ -131,6 +135,11 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
   const [paymentDeal, setPaymentDeal] = useState<MentoringDeal | null>(null)
   const [topUpAmendment, setTopUpAmendment] = useState<{ id: number; version?: number; additionalAmount?: number } | null>(null)
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
+  // Mentoring Workspace: tab panel phải; mobile (<lg) chỉ ẩn bằng CSS để giữ realtime & vị trí cuộn chat
+  const [workspaceTab, setWorkspaceTab] = useState<MentoringWorkspaceTab>('overview')
+  // Mobile: mặc định mở Tổng quan; chat chỉ ẩn bằng CSS
+  const [mobileChatVisible, setMobileChatVisible] = useState(false)
+  const resolutionAnchorRef = useRef<HTMLDivElement | null>(null)
   const [isTaskOpen, setIsTaskOpen] = useState(false)
   const [rejectTarget, setRejectTarget] = useState<number | null>(null)
   const [rejectReason, setRejectReason] = useState('')
@@ -143,6 +152,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
   const [isAmendmentModalOpen, setIsAmendmentModalOpen] = useState(false)
   const [isSettlementModalOpen, setIsSettlementModalOpen] = useState(false)
   const [isTaskActionMenuOpen, setIsTaskActionMenuOpen] = useState(false)
+  const [isDesktopChatOpen, setIsDesktopChatOpen] = useState(true)
   const taskActionMenuRef = useRef<HTMLDivElement | null>(null)
 
   // UC110: Nộp & Nghiệm thu hoàn thành Task
@@ -240,12 +250,28 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
         const isDealIssuance = Boolean(
           message.content && /đã gửi Deal Ticket phiên bản \d+/i.test(message.content)
         )
-        return !isDealIssuance
+        if (isDealIssuance) return false
+        // Workspace: tin SYSTEM thuần văn bản chuyển sang tab "Hoạt động", chat chỉ còn tin người dùng + ticket nhúng
+        return !ctx?.taskId
       }),
+    [messages, ctx?.taskId]
+  )
+
+  // Tin SYSTEM thuần văn bản (không phải adjustment ticket / thông báo phát hành Deal) → tab "Hoạt động", mới nhất trước
+  const activityMessages = useMemo(
+    () =>
+      messages
+        .filter(
+          (m) =>
+            m.type === 'SYSTEM' &&
+            !parseAdjustmentMessage(m.content) &&
+            !(m.content && /đã gửi Deal Ticket phiên bản \d+/i.test(m.content))
+        )
+        .reverse(),
     [messages]
   )
 
-  const timeline = useMemo<TimelineItem[]>(() => {
+  const fullTimeline = useMemo<TimelineItem[]>(() => {
     const oldestLoaded = messages.length > 0 ? new Date(messages[0].createdAt).getTime() : 0
     const items: TimelineItem[] = visibleMessages.map((m) => ({
       kind: 'message',
@@ -259,6 +285,14 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
     })
     return items.sort((a, b) => a.at - b.at || (a.kind === 'ticket' ? -1 : 1))
   }, [messages, visibleMessages, snapshots, hasNextPage])
+
+  // Workspace (có Task): thẻ Deal Ticket / Adjustment ticket chuyển sang tab "Yêu cầu"; chat chỉ còn tin nhắn người với người
+  const isTicketItem = (it: TimelineItem) =>
+    it.kind === 'ticket' || (it.kind === 'message' && Boolean(parseAdjustmentMessage(it.message.content)))
+  const timeline = useMemo(
+    () => (ctx?.taskId ? fullTimeline.filter((it) => !isTicketItem(it)) : fullTimeline),
+    [fullTimeline, ctx?.taskId]
+  )
 
   // ---------------- Cuộn danh sách ----------------
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -593,47 +627,194 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
     return withPrev && withNext ? 'middle' : withPrev ? 'last' : withNext ? 'first' : 'single'
   }
 
+  // Render thẻ ticket nhúng (Deal Ticket snapshot hoặc Adjustment ticket); dùng cho chat (giai đoạn thương lượng) và tab "Yêu cầu"
+  const renderTicketItem = (item: TimelineItem): ReactNode => {
+    if (item.kind === 'message') {
+      const adj = parseAdjustmentMessage(item.message.content)
+      if (!adj) return null
+      const targetSnapshot = snapshots.find((s) => s.version === adj.version)
+      const adjTicket = buildAdjustmentTicket(item.message, adj, targetSnapshot)
+      const isLatest = Boolean(deal && adj.version === deal.version)
+      return (
+        <MentoringAdjustmentTicketEmbed
+          key={`adj-m-${item.message.id}`}
+          ticket={adjTicket}
+          isMe={item.message.senderId === currentUserId}
+          isMentor={isMentor}
+          canCreateDealTicket={Boolean(ctx?.canCreateDealTicket)}
+          isLatestSuperseded={isLatest}
+          onReissue={() => setIsFormOpen(true)}
+          onViewDetail={() => setTicketModal({ ticket: adjTicket, version: adj.version })}
+        />
+      )
+    }
+    const ticket = buildTicket(item.snapshot)
+    const actions = actionsFor(item.snapshot.version)
+    return (
+      <MentoringDiscordTicketEmbed
+        key={`t-${item.snapshot.id}`}
+        ticket={ticket}
+        isMe={ticket.senderId === currentUserId}
+        isRecipient={isStudent}
+        canAct={actions.canAct}
+        onConfirm={actions.onConfirm}
+        onReject={actions.onReject}
+        onRevert={actions.onRevert}
+        onPay={actions.onPay}
+        onViewDetail={() => setTicketModal({ ticket, version: item.snapshot.version })}
+        isConfirming={confirmMutation.isPending}
+        isRejecting={rejectMutation.isPending}
+      />
+    )
+  }
+
+  // Lịch sử thỏa thuận & yêu cầu (mới nhất trước) cho tab "Yêu cầu"
+  const ticketHistoryItems = fullTimeline.filter(isTicketItem).slice().reverse()
+
   const actionGroups = [
     { title: t('mentoring.viewCategory'), items: viewItems },
     { title: t('mentoring.proposalsCategory'), items: proposalItems },
     { title: t('mentoring.supportCategory'), items: supportItems },
   ].filter((g) => g.items.length > 0)
 
+  // Cuộn tới khu vực ticket/banner xử lý trong luồng chat (mobile: quay về tab Chat trước)
+  const scrollToTicket = () => {
+    setMobileChatVisible(true)
+    setTimeout(() => resolutionAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+  }
+  const workspaceMobileTabs: { key: 'chat' | MentoringWorkspaceTab; label: string }[] = [
+    { key: 'overview', label: t('mentoring.workspaceTabOverview') },
+    { key: 'worklogs', label: t('mentoring.workspaceTabWorkLogs') },
+    { key: 'docs', label: t('mentoring.workspaceTabDocs') },
+    { key: 'requests', label: t('mentoring.workspaceTabRequests') },
+    { key: 'activity', label: t('mentoring.workspaceTabActivity') },
+    { key: 'meetings', label: t('mentoring.workspaceTabMeetings') },
+    { key: 'chat', label: t('mentoring.workspaceTabChat') },
+  ]
+
+  const renderActionsDropdown = (extraClassName?: string) =>
+    actionGroups.length > 0 ? (
+      <div className={cn('relative', extraClassName)} ref={taskActionMenuRef}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setIsTaskActionMenuOpen((v) => !v)}
+          leftIcon={<MoreHorizontal className="h-4 w-4" />}
+          aria-expanded={isTaskActionMenuOpen}
+          className="h-8 rounded-xl border-slate-200/80 bg-white/80 text-xs shadow-xs backdrop-blur-md hover:bg-white dark:border-white/10 dark:bg-white/5"
+        >
+          {t('mentoring.actionsDropdownBtn')}
+        </Button>
+        {isTaskActionMenuOpen && (
+          <div className="absolute right-0 top-full z-50 mt-2 max-h-[min(520px,calc(100vh-200px))] w-72 overflow-y-auto rounded-2xl border border-white/80 bg-white/95 p-1.5 shadow-[0_20px_50px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/[0.06] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-900/95">
+            {actionGroups.map((group) => (
+              <div key={group.title} className="py-1">
+                <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-text-subtle">{group.title}</p>
+                {group.items.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => {
+                      setIsTaskActionMenuOpen(false)
+                      item.onClick()
+                    }}
+                    className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] ${item.danger ? 'text-coral-600 dark:text-coral-300' : 'text-plum-800 dark:text-text'}`}
+                  >
+                    <span className={`mt-0.5 shrink-0 [&>svg]:h-4 [&>svg]:w-4 ${item.danger ? 'text-coral-600' : 'text-brand-600'}`}>{item.icon}</span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold">{item.label}</span>
+                      {item.hint && <span className="block text-xs font-normal text-text-subtle">{item.hint}</span>}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : null
+
   return (
-    <div className="flex h-full min-h-0 gap-4">
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-sm dark:bg-bg">
-      {/* Header: người trao đổi · một thao tác chính theo ngữ cảnh · menu thao tác */}
-      <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar src={partnerAvatar || undefined} name={partnerName} size={40} className="ring-2 ring-primary/20" />
+    <div className="flex h-full min-h-0 flex-col gap-3 lg:flex-row lg:gap-4">
+    {ctx.taskId && (
+      <div className="flex shrink-0 gap-1 overflow-x-auto rounded-2xl border border-white/75 bg-white/75 p-1 max-lg:mr-[7.5rem] shadow-xs backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/70 lg:hidden" role="tablist">
+        {workspaceMobileTabs.map((tab) => {
+          const selected = tab.key === 'chat' ? mobileChatVisible : !mobileChatVisible && workspaceTab === tab.key
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => {
+                if (tab.key === 'chat') setMobileChatVisible(true)
+                else {
+                  setWorkspaceTab(tab.key)
+                  setMobileChatVisible(false)
+                }
+              }}
+              className={cn(
+                'shrink-0 flex-1 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition',
+                selected ? 'bg-primary-solid text-on-primary shadow-xs' : 'text-text-muted hover:bg-surface-2',
+              )}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
+    )}
+    <div
+      className={cn(
+        'flex min-w-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-white/75 bg-white/75 shadow-[0_12px_40px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.05] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-900/70 dark:ring-white/[0.06]',
+        ctx.taskId && 'min-h-0 lg:order-2 lg:w-[370px] lg:flex-none xl:w-[400px]',
+        ctx.taskId && !mobileChatVisible && 'max-lg:hidden',
+        ctx.taskId && !isDesktopChatOpen && 'lg:hidden',
+      )}
+    >
+      {/* Header Chat: siêu gọn 1 dòng khi ở chế độ Workspace */}
+      <div className="relative z-20 flex items-center justify-between gap-2.5 border-b border-slate-200/60 bg-white/60 px-4 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/60 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {!ctx.taskId && onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              title={t('common.back')}
+              aria-label={t('common.back')}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-text-muted shadow-xs backdrop-blur-md transition hover:bg-white hover:text-text dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+          <Avatar src={partnerAvatar || undefined} name={partnerName} size={36} className="ring-2 ring-brand-500/20" />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="truncate font-display text-base font-bold text-text">{partnerName}</h2>
-              <span className="rounded-full bg-surface-3 px-2 py-0.5 text-xs font-semibold text-text-muted">
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate font-display text-sm font-bold text-text">{partnerName}</h2>
+              <span className="shrink-0 rounded-full bg-slate-900/[0.05] px-2 py-0.5 text-[11px] font-semibold text-text-muted dark:bg-white/10">
                 {isMentor ? t('common.student') : 'Mentor'}
               </span>
-              {isTaskOverdue && (
-                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger">
+              {!ctx.taskId && isTaskOverdue && (
+                <span className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger">
                   {t('mentoring.overdue')}
                 </span>
               )}
               {isGroupMember && (
-                <span className="rounded-full bg-info-soft px-2 py-0.5 text-xs font-semibold text-info">
+                <span className="shrink-0 rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info">
                   {t('mentoring.groupMembers')}
                 </span>
               )}
             </div>
-            <p className="truncate text-xs text-text-subtle">
+            <p className="truncate text-[11.5px] text-text-subtle">
               {t('mentoring.requestChatHeading', { id: ctx.requestId, title: ctx.requestTitle })}
             </p>
             {ctx.groupId && groupParticipants.length > 0 && (
               <div className="mt-1 flex items-center gap-2" title={groupParticipants.map((p) => p.fullName).join(', ')}>
                 <div className="flex -space-x-1.5">
                   {groupParticipants.slice(0, 6).map((p) => (
-                    <Avatar key={p.id} src={p.avatarUrl || undefined} name={p.fullName} size={20} className="ring-2 ring-surface" />
+                    <Avatar key={p.id} src={p.avatarUrl || undefined} name={p.fullName} size={18} className="ring-2 ring-surface" />
                   ))}
                 </div>
-                <span className="truncate text-xs font-medium text-text-subtle">
+                <span className="truncate text-[11px] font-medium text-text-subtle">
                   {t('mentoring.groupChatParticipantsCount', { groupName: ctx.groupName, count: groupParticipants.length })}
                 </span>
               </div>
@@ -641,10 +822,10 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {deal && !ctx.taskId && <MentoringDealBadge status={deal.status} isLocked={deal.isLocked} isPaid={deal.isPaid} className="lg:hidden" />}
-          {primaryAction && (
-            <Button size="sm" onClick={primaryAction.onClick} leftIcon={primaryAction.icon} className="h-9 rounded-xl text-xs lg:hidden">
+          {primaryAction && !ctx.taskId && (
+            <Button size="sm" onClick={primaryAction.onClick} leftIcon={primaryAction.icon} className="h-8 rounded-xl text-xs lg:hidden">
               {primaryAction.label}
             </Button>
           )}
@@ -657,57 +838,30 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
                   size="sm"
                   onClick={() => setIsAcceptByRequestOpen(true)}
                   title={t('mentoring.priceAndDeadlineByRequest', { price: formatVnd(requestPrice) })}
-                  className="h-9 rounded-xl text-xs lg:hidden"
+                  className="h-8 rounded-xl text-xs lg:hidden"
                 >
                   {t('mentoring.acceptDealByRequestOption')}
                 </Button>
               )}
               {ctx.canCreateDealTicket && (
-                <Button size="sm" onClick={() => setIsFormOpen(true)} leftIcon={<Handshake className="h-3.5 w-3.5" />} className="h-9 rounded-xl text-xs lg:hidden">
+                <Button size="sm" onClick={() => setIsFormOpen(true)} leftIcon={<Handshake className="h-3.5 w-3.5" />} className="h-8 rounded-xl text-xs lg:hidden">
                   {deal ? t('mentoring.redealBtn') : t('mentoring.redealCreateTicketOption')}
                 </Button>
               )}
             </>
           )}
-          {actionGroups.length > 0 && (
-            <div className={cn('relative', !ctx.taskId && 'lg:hidden')} ref={taskActionMenuRef}>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsTaskActionMenuOpen((v) => !v)}
-                leftIcon={<MoreHorizontal className="h-4 w-4" />}
-                aria-expanded={isTaskActionMenuOpen}
-                className="h-9 rounded-xl text-xs"
-              >
-                {t('mentoring.actionsDropdownBtn')}
-              </Button>
-              {isTaskActionMenuOpen && (
-                <div className="absolute right-0 top-full z-50 mt-1.5 max-h-[min(520px,calc(100vh-200px))] w-72 overflow-y-auto rounded-2xl border border-border bg-surface p-1.5 shadow-2xl">
-                  {actionGroups.map((group) => (
-                    <div key={group.title} className="py-1">
-                      <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-text-subtle">{group.title}</p>
-                      {group.items.map((item) => (
-                        <button
-                          key={item.label}
-                          type="button"
-                          onClick={() => {
-                            setIsTaskActionMenuOpen(false)
-                            item.onClick()
-                          }}
-                          className={`flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-surface-2 ${item.danger ? 'text-coral-600 dark:text-coral-300' : 'text-plum-800 dark:text-text'}`}
-                        >
-                          <span className={`mt-0.5 shrink-0 [&>svg]:h-4 [&>svg]:w-4 ${item.danger ? 'text-coral-600' : 'text-brand-600'}`}>{item.icon}</span>
-                          <span className="min-w-0">
-                            <span className="block text-xs font-semibold">{item.label}</span>
-                            {item.hint && <span className="block text-xs font-normal text-text-subtle">{item.hint}</span>}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+          {/* Khi chưa thành Task: giữ menu Thao tác ở header chat (mobile); khi đã là Workspace: đưa lên header Workspace để không bao giờ bị cắt */}
+          {!ctx.taskId && renderActionsDropdown('lg:hidden')}
+          {ctx.taskId && (
+            <button
+              type="button"
+              onClick={() => setIsDesktopChatOpen(false)}
+              title="Thu gọn Chat (Chế độ tập trung)"
+              aria-label="Thu gọn Chat"
+              className="hidden h-8 w-8 items-center justify-center rounded-xl border border-slate-200/75 bg-white/75 text-text-muted transition hover:bg-white hover:text-text dark:border-white/10 dark:bg-white/5 lg:inline-flex"
+            >
+              <PanelRightClose className="h-4 w-4" />
+            </button>
           )}
         </div>
       </div>
@@ -813,6 +967,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
 
       {/* Banner các Ticket xử lý Task (UC109: Gia hạn, Điều chỉnh, Phân chia tiền & UC110: Nghiệm thu Task & UC111: Settlement Ticket) */}
       {ctx.taskId && !isTaskFinished && (
+        <div ref={resolutionAnchorRef}>
         <MentoringTaskResolutionBanner
           taskId={ctx.taskId}
           activeExtension={taskDetail?.activeExtension}
@@ -839,6 +994,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
             refetch()
           }}
         />
+        </div>
       )}
 
       {/* Dòng thời gian: tin nhắn + Deal Ticket */}
@@ -866,34 +1022,19 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary-solid">
               <MessagesSquare className="h-6 w-6" />
             </div>
-            <p className="font-display text-sm font-bold text-text">{t('mentoring.startChatAboutRequest')}</p>
+            <p className="font-display text-sm font-bold text-text">{ctx.taskId ? t('mentoring.workspaceChatEmptyTitle') : t('mentoring.startChatAboutRequest')}</p>
             <p className="max-w-sm text-xs leading-relaxed text-text-subtle">
-              {isMentor
-                ? t('mentoring.chatMentorInstructions')
-                : t('mentoring.chatMenteeInstructions')}
+              {ctx.taskId
+                ? t('mentoring.workspaceChatEmptyDesc')
+                : isMentor
+                  ? t('mentoring.chatMentorInstructions')
+                  : t('mentoring.chatMenteeInstructions')}
             </p>
           </div>
         ) : (
           timeline.map((item, index) => {
             if (item.kind === 'message') {
-              const adj = parseAdjustmentMessage(item.message.content)
-              if (adj) {
-                const targetSnapshot = snapshots.find((s) => s.version === adj.version)
-                const adjTicket = buildAdjustmentTicket(item.message, adj, targetSnapshot)
-                const isLatest = Boolean(deal && adj.version === deal.version)
-                return (
-                  <MentoringAdjustmentTicketEmbed
-                    key={`adj-m-${item.message.id}`}
-                    ticket={adjTicket}
-                    isMe={item.message.senderId === currentUserId}
-                    isMentor={isMentor}
-                    canCreateDealTicket={Boolean(ctx.canCreateDealTicket)}
-                    isLatestSuperseded={isLatest}
-                    onReissue={() => setIsFormOpen(true)}
-                    onViewDetail={() => setTicketModal({ ticket: adjTicket, version: adj.version })}
-                  />
-                )
-              }
+              if (parseAdjustmentMessage(item.message.content)) return renderTicketItem(item)
               return (
                 <MessageBubble
                   key={`m-${item.message.id}`}
@@ -904,24 +1045,7 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
                 />
               )
             }
-            const ticket = buildTicket(item.snapshot)
-            const actions = actionsFor(item.snapshot.version)
-            return (
-              <MentoringDiscordTicketEmbed
-                key={`t-${item.snapshot.id}`}
-                ticket={ticket}
-                isMe={ticket.senderId === currentUserId}
-                isRecipient={isStudent}
-                canAct={actions.canAct}
-                onConfirm={actions.onConfirm}
-                onReject={actions.onReject}
-                onRevert={actions.onRevert}
-                onPay={actions.onPay}
-                onViewDetail={() => setTicketModal({ ticket, version: item.snapshot.version })}
-                isConfirming={confirmMutation.isPending}
-                isRejecting={rejectMutation.isPending}
-              />
-            )
+            return renderTicketItem(item)
           })
         )}
       </div>
@@ -938,8 +1062,53 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
       </div>
     </div>
 
-      {/* Cột "Thỏa thuận": tiến trình, điều khoản hiện tại và đúng một hành động tiếp theo */}
-      <aside className="hidden w-80 shrink-0 flex-col gap-4 overflow-y-auto lg:flex" aria-label={t('mentoring.chatPanelTitle', 'Thỏa thuận')}>
+      {/* Cột Workspace / Thỏa thuận */}
+      <aside
+        className={cn(
+          'min-h-0 flex-col gap-4',
+          ctx.taskId ? cn('min-w-0 flex-1 overflow-visible lg:order-1 lg:flex', mobileChatVisible ? 'hidden' : 'flex') : 'hidden w-80 shrink-0 overflow-y-auto lg:flex',
+        )}
+        aria-label={ctx.taskId ? t('mentoring.navMessages', 'Không gian làm việc') : t('mentoring.chatPanelTitle', 'Thỏa thuận')}
+      >
+        {ctx.taskId ? (
+          <MentoringTaskWorkspacePanel
+            taskId={ctx.taskId}
+            taskDetail={taskDetail}
+            activeTab={workspaceTab}
+            onTabChange={setWorkspaceTab}
+            activityMessages={activityMessages}
+            requestHistory={ticketHistoryItems.length > 0 ? ticketHistoryItems.map((it) => <div key={it.kind === 'ticket' ? `t-${it.snapshot.id}` : `a-${it.message.id}`}>{renderTicketItem(it)}</div>) : null}
+            hasMoreActivity={Boolean(hasNextPage)}
+            isLoadingMoreActivity={isFetchingNextPage}
+            onLoadMoreActivity={() => fetchNextPage()}
+            groupLabel={ctx.groupId && groupParticipants.length > 2 ? t('mentoring.groupChatParticipantsCount', { groupName: ctx.groupName, count: groupParticipants.length }) : null}
+            onScrollToTicket={scrollToTicket}
+            onBack={onBack}
+            headerActions={
+              <>
+                {primaryAction && (
+                  <Button size="sm" onClick={primaryAction.onClick} leftIcon={primaryAction.icon} className="h-8 rounded-xl text-xs shadow-xs">
+                    {primaryAction.label}
+                  </Button>
+                )}
+                {renderActionsDropdown()}
+                {!isDesktopChatOpen && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsDesktopChatOpen(true)}
+                    leftIcon={<PanelRightOpen className="h-4 w-4" />}
+                    className="hidden h-8 rounded-xl border-brand-200 bg-brand-50/80 text-xs text-brand-700 hover:bg-brand-100/80 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-300 lg:inline-flex"
+                  >
+                    {t('mentoring.workspaceTabChat')}
+                  </Button>
+                )}
+              </>
+            }
+            onRefresh={() => refetchTask()}
+          />
+        ) : (
+        <>
         <section className="rounded-3xl border border-border bg-surface p-5">
           <h3 className="text-sm font-semibold text-text">{t('mentoring.chatPanelTitle', 'Thỏa thuận')}</h3>
           <ol className="mt-4">
@@ -1065,6 +1234,8 @@ export function MentoringChatForTask({ conversationId, onBack }: MentoringChatFo
             {t('mentoring.openRequestDetailArrow')}
           </button>
         </section>
+        </>
+        )}
       </aside>
 
       {/* Dialog: Chấp nhận Deal theo Request */}

@@ -8,12 +8,15 @@ interface MentoringTaskStageProgressBarProps {
   currentStage: MentoringTaskUIStage
   progressPercentage: number
   className?: string
+  /** Dạng gọn (nhúng header chat): chỉ hiện giai đoạn hiện tại + thanh phần trăm */
+  compact?: boolean
 }
 
 export function MentoringTaskStageProgressBar({
   currentStage,
   progressPercentage,
   className = '',
+  compact = false,
 }: MentoringTaskStageProgressBarProps) {
   const { t } = useTranslation()
 
@@ -52,6 +55,21 @@ export function MentoringTaskStageProgressBar({
   }
 
   const currentIndex = getStageIndex(currentStage)
+
+  if (compact) {
+    return (
+      <div className={cn('flex items-center gap-2', className)}>
+        <span className="shrink-0 text-xs font-semibold text-text-muted">{stages[currentIndex].title}</span>
+        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-3">
+          <div
+            className="h-full rounded-full bg-primary transition-all"
+            style={{ width: `${Math.min(100, Math.max(0, progressPercentage))}%` }}
+          />
+        </div>
+        <span className="text-xs font-bold text-text-muted">{progressPercentage}%</span>
+      </div>
+    )
+  }
 
   return (
     <div className={cn('rounded-3xl border border-border bg-surface p-5 shadow-xs', className)}>
