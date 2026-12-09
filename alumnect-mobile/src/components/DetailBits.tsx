@@ -24,11 +24,35 @@ export function BrandCover({ height = 120, style }: { height?: number; style?: V
 }
 
 /** Ô số liệu trong hàng thống kê. */
-export function StatBox({ value, label, color }: { value: string | number; label: string; color?: string }) {
+export function StatBox({
+  value,
+  label,
+  color,
+  flex = 1,
+}: {
+  value: string | number
+  label: string
+  color?: string
+  flex?: number
+}) {
+  const len = String(value ?? '').length
+  const fontSize = len > 11 ? 13 : len > 8 ? 15 : len > 6 ? 17 : 20
   return (
-    <View style={{ flex: 1, alignItems: 'center', paddingVertical: 6 }}>
-      <Txt size={22} weight="500" color={color} style={{ fontVariant: ['tabular-nums'] }}>{value}</Txt>
-      <Txt muted size={12} style={{ textAlign: 'center' }}>{label}</Txt>
+    <View style={{ flex, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 4 }}>
+      <Txt
+        size={fontSize}
+        weight="700"
+        color={color}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+        style={{ fontVariant: ['tabular-nums'], textAlign: 'center' }}
+      >
+        {value}
+      </Txt>
+      <Txt muted size={11.5} numberOfLines={1} style={{ textAlign: 'center', marginTop: 2 }}>
+        {label}
+      </Txt>
     </View>
   )
 }

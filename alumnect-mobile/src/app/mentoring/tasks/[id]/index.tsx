@@ -30,7 +30,9 @@ import { Header } from '@/components/Header'
 import { PaymentSheet } from '@/components/PaymentSheet'
 import { SheetModal } from '@/components/SheetModal'
 import { WorkLogCard } from '@/components/WorkLogCard'
-import { TASK_STATUS_LABEL, TICKET_STATUS_LABEL, taskApi } from '@/api/mentoringTask'
+import { TaskDocsSection } from '@/components/MentoringTaskDocs'
+import { TaskMeetSection } from '@/components/MentoringMeet'
+import { TASK_STATUS_LABEL, TICKET_STATUS_LABEL, isTaskClosed, taskApi } from '@/api/mentoringTask'
 import type { TaskCheckout } from '@/api/mentoringTask'
 import { formatVnd } from '@/api/mentoring'
 import { useMentoringTheme } from '@/theme/mentoringTheme'
@@ -324,9 +326,9 @@ export default function TaskDetailScreen() {
           </View>
 
           <StatRow style={{ marginTop: 14 }}>
-            <StatBox value={`${o.confirmedWorkLogs}/${o.totalWorkLogs}`} label="Nhật ký duyệt" />
-            <StatBox value={o.daysRemaining} label="Ngày còn lại" color={o.isOverdue ? '#DC2626' : undefined} />
-            <StatBox value={formatVnd(o.agreedPrice)} label="Ngân sách" color={viridian} />
+            <StatBox value={`${o.confirmedWorkLogs}/${o.totalWorkLogs}`} label="Nhật ký duyệt" flex={0.95} />
+            <StatBox value={o.daysRemaining} label="Ngày còn lại" color={o.isOverdue ? '#DC2626' : undefined} flex={0.9} />
+            <StatBox value={formatVnd(o.agreedPrice)} label="Ngân sách" color={viridian} flex={1.35} />
           </StatRow>
         </View>
 
@@ -724,6 +726,10 @@ export default function TaskDetailScreen() {
             </Txt>
           </Card>
         ) : null}
+
+        {/* Tài liệu & Buổi họp Meet (Mentoring Workspace) */}
+        <TaskDocsSection taskId={tid} closed={isTaskClosed(o.status)} />
+        <TaskMeetSection taskId={tid} taskTitle={o.taskTitle} isMentor={p.isMentor} closed={isTaskClosed(o.status)} workingMode={o.workingMode} />
 
         {/* Work Logs Section */}
         <View style={styles.sectionHeaderRow}>
