@@ -47,7 +47,7 @@ export function MobileAppDownloadPage() {
     fileSizeMB: '37.4 MB',
     minAndroid: 'Android 8.0+',
     packageId: 'alumnect.online',
-    releaseDate: '25/11/2026',
+    releaseDate: '09/12/2026',
   })
   const [isLoadingSize, setIsLoadingSize] = useState(false)
 
